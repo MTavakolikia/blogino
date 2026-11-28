@@ -1,6 +1,7 @@
 "use client"
 import {
     AudioWaveform,
+    BarChart3,
     BookmarkCheck,
     Command,
     FilePlus,
@@ -14,6 +15,7 @@ import {
     StickyNote,
     Tag,
     User,
+    WandSparkles,
 } from "lucide-react"
 
 
@@ -102,6 +104,16 @@ const data = {
             title: "User Management",
             url: routes.userManagement,
             icon: User,
+        },
+        {
+            title: "Analytics",
+            url: routes.analytics,
+            icon: BarChart3,
+        },
+        {
+            title: "SEO Tools",
+            url: routes.seo,
+            icon: WandSparkles,
         },
 
     ],

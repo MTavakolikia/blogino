@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import {
     ArrowUpRight,
+    BarChart3,
     CalendarClock,
     CheckCircle2,
     Heart,
@@ -11,6 +12,7 @@ import {
     Newspaper,
     PenLine,
     Tag,
+    WandSparkles,
 } from "lucide-react";
 
 import { NumberTicker } from "@/components/magicui/number-ticker";
@@ -127,6 +129,18 @@ export default function DashboardStats({ greeting, role, stats }: DashboardStats
                     href="/dashboard/liked-post"
                     icon={Heart}
                     label="Liked posts"
+                />
+                <QuickLink
+                    href="/dashboard/analytics"
+                    icon={BarChart3}
+                    label="Analytics"
+                    hint="views & engagement"
+                />
+                <QuickLink
+                    href="/dashboard/seo"
+                    icon={WandSparkles}
+                    label="SEO tools"
+                    hint="audit & auto-fix"
                 />
             </motion.div>
         </div>
