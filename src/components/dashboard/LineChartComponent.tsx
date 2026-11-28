@@ -25,6 +25,7 @@ interface LineChartProps {
     xAxisKey: string;
     lines: { dataKey: string; color: string }[];
     footerText?: string;
+    footerSubText?: string;
 }
 
 const LineChartComponent: React.FC<LineChartProps> = ({
@@ -35,6 +36,7 @@ const LineChartComponent: React.FC<LineChartProps> = ({
     xAxisKey,
     lines,
     footerText,
+    footerSubText = "Showing total visitors for the last 6 months",
 }) => {
     return (
         <Card>
@@ -79,7 +81,7 @@ const LineChartComponent: React.FC<LineChartProps> = ({
                                 {footerText} <TrendingUp className="h-4 w-4" />
                             </div>
                             <div className="flex items-center gap-2 leading-none text-muted-foreground">
-                                Showing total visitors for the last 6 months
+                                {footerSubText}
                             </div>
                         </div>
                     </div>
