@@ -7,6 +7,7 @@ import type { CategoryOption } from "@/components/posts/CategoryFilter";
 import { FlickeringGrid } from "@/components/magicui/flickering-grid";
 import { TextReveal } from "@/components/magicui/text-reveal";
 import { NumberTicker } from "@/components/magicui/number-ticker";
+import { ProgressiveBlur } from "@/components/magicui/progressive-blur";
 import StartReadingButton from "@/components/root/StartReadingButton";
 import Link from "next/link";
 
@@ -148,6 +149,8 @@ export default async function Home() {
                         </div>
                     </div>
                 </div>
+
+                <ProgressiveBlur position="bottom" height="28%" />
             </div>
 
             {/* Latest posts */}
