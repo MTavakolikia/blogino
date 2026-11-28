@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { Rss } from "lucide-react";
 
-const COLUMNS = [
+import NewsletterSignup from "@/components/root/NewsletterSignup";
+
+const COLUMNS: {
+    title: string;
+    links: { href: string; label: string; external?: boolean }[];
+}[] = [
     {
         title: "Explore",
         links: [
@@ -9,6 +14,7 @@ const COLUMNS = [
             { href: "/post", label: "All articles" },
             { href: "/about-me", label: "About" },
             { href: "/contact-me", label: "Contact" },
+            { href: "/feed.xml", label: "RSS feed", external: true },
         ],
     },
     {
@@ -40,6 +46,7 @@ export default function Footer() {
                         In-depth articles on technology, programming, design,
                         business and science — written to be read.
                     </p>
+                    <NewsletterSignup className="mt-6 max-w-xs" />
                 </div>
 
                 {COLUMNS.map((col) => (
@@ -50,12 +57,21 @@ export default function Footer() {
                         <ul className="mt-4 space-y-2.5">
                             {col.links.map((link) => (
                                 <li key={link.label}>
-                                    <Link
-                                        href={link.href}
-                                        className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-                                    >
-                                        {link.label}
-                                    </Link>
+                                    {link.external ? (
+                                        <a
+                                            href={link.href}
+                                            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                                        >
+                                            {link.label}
+                                        </a>
+                                    ) : (
+                                        <Link
+                                            href={link.href}
+                                            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                                        >
+                                            {link.label}
+                                        </Link>
+                                    )}
                                 </li>
                             ))}
                         </ul>
