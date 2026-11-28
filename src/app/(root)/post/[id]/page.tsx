@@ -16,22 +16,57 @@ import CommentsSection from "@/components/posts/CommentsSection";
 import { AuthorCard } from "@/components/posts/AuthorCard";
 import { ReadMoreSection } from "@/components/posts/ReadMoreSection";
 import ReadMoreSkeleton from "@/components/skeletons/ReadMoreSkeleton";
+import ViewTracker from "@/components/posts/ViewTracker";
 import { BorderBeam } from "@/components/magicui/border-beam";
 import { FlickeringGrid } from "@/components/magicui/flickering-grid";
 import { TextReveal } from "@/components/magicui/text-reveal";
+import { ProgressiveBlur } from "@/components/magicui/progressive-blur";
+import {
+    articleJsonLd,
+    buildPostMetadata,
+    breadcrumbJsonLd,
+    getSiteUrl,
+    postPath,
+    type JsonLdPost,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export default async function SinglePostPage({
-    params,
-}: {
+interface PostPageProps {
     params: Promise<{ id: string }>;
-}) {
+}
+
+function authorName(post: { author: { firstName: string; lastName: string } }) {
+    return `${post.author.firstName} ${post.author.lastName}`;
+}
+
+export async function generateMetadata({ params }: PostPageProps) {
+    const { id } = await params;
+
+    const post = await withDatabaseFallback("post:meta", null, () =>
+        prisma.post.findFirst({
+            where: { OR: [{ id }, { slug: id }], published: true },
+            include: { author: { select: { firstName: true, lastName: true } } },
+        }),
+    );
+
+    if (!post) return { title: "Post not found" };
+
+    return buildPostMetadata(
+        {
+            ...post,
+            authorName: authorName(post),
+        },
+        getSiteUrl(),
+    );
+}
+
+export default async function SinglePostPage({ params }: PostPageProps) {
     const { id } = await params;
 
     const loadPost = () =>
         prisma.post.findFirst({
-            where: { id, published: true },
+            where: { OR: [{ id }, { slug: id }], published: true },
             include: {
                 author: {
                     select: { firstName: true, lastName: true, profilePic: true },
@@ -62,9 +97,47 @@ export default async function SinglePostPage({
     });
     const minutes = readingTime(post.content);
     const cover = post.images[0];
+    const name = authorName(post);
+    const baseUrl = getSiteUrl();
+
+    const jsonLd = [
+        articleJsonLd(
+            {
+                id: post.id,
+                title: post.title,
+                content: post.content,
+                slug: post.slug,
+                excerpt: post.excerpt,
+                metaTitle: post.metaTitle,
+                metaDescription: post.metaDescription,
+                images: post.images,
+                published: post.published,
+                categoryId: post.categoryId,
+                createdAt: post.createdAt,
+                authorName: name,
+            } satisfies JsonLdPost,
+            baseUrl,
+        ),
+        breadcrumbJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Articles", path: "/post" },
+            { name: post.metaTitle ?? post.title, path: postPath(post) },
+        ]),
+    ];
 
     return (
         <article className="relative">
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd[0]) }}
+            />
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd[1]) }}
+            />
+
+            <ViewTracker postId={post.id} />
+
             {/* Hero */}
             <div className="relative overflow-hidden border-b border-border/60">
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-56 [mask-image:linear-gradient(to_top,transparent_20%,black_90%)]">
@@ -111,7 +184,7 @@ export default async function SinglePostPage({
 
                     <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
                         <AuthorCard
-                            name={`${post.author.firstName} ${post.author.lastName}`}
+                            name={name}
                             profilePic={post.author.profilePic}
                         />
                         <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -120,6 +193,8 @@ export default async function SinglePostPage({
                         </div>
                     </div>
                 </div>
+
+                <ProgressiveBlur position="bottom" height="28%" />
             </div>
 
             {/* Body */}
@@ -151,7 +226,7 @@ export default async function SinglePostPage({
                             />
                             <SavePostButton postId={post.id} />
                         </div>
-                        <ShareButtons url={`/post/${post.id}`} title={post.title} />
+                        <ShareButtons url={postPath(post)} title={post.title} />
                     </div>
 
                     <CommentsSection postId={post.id} />
@@ -178,7 +253,7 @@ export default async function SinglePostPage({
                             </h3>
                             <div className="mt-4">
                                 <AuthorCard
-                                    name={`${post.author.firstName} ${post.author.lastName}`}
+                                    name={name}
                                     profilePic={post.author.profilePic}
                                     position="Blogino Author"
                                 />
