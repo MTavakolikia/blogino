@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import axios from "axios";
-import { supabase } from "@/lib/supabase";
+import { uploadProfileImage } from "@/lib/upload";
 import { toast } from "sonner";
 
 interface ProfileImageUploadProps {
@@ -21,26 +21,7 @@ export default function ProfileImageUploadForm({ userId }: ProfileImageUploadPro
         setError(null);
 
         try {
-            const fileName = `${Date.now()}-${file.name}`;
-            const filePath = `profiles/${userId}/${fileName}`;
-
-            const { error: uploadError } = await supabase.storage
-                .from("user-profiles")
-                .upload(filePath, file);
-
-            if (uploadError) {
-                throw new Error(uploadError.message);
-            }
-
-            const { data } = supabase.storage
-                .from("user-profiles")
-                .getPublicUrl(filePath);
-
-            if (!data?.publicUrl) {
-                throw new Error("Failed to generate public URL for the image.");
-            }
-
-            const publicURL = data.publicUrl;
+            const publicURL = await uploadProfileImage(file, userId);
 
             await axios.patch(`/api/users/${userId}`, { profilePic: publicURL });
 

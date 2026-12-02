@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { supabase } from "@/lib/supabase";
+import { uploadProfileImage } from "@/lib/upload";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -101,15 +101,10 @@ export default function ProfilePageClient({
 
         setUploading(true);
         try {
-            const path = `profiles/${user.id}/${Date.now()}-${file.name}`;
-            const { error } = await supabase.storage.from("user-profiles").upload(path, file);
-            if (error) throw error;
+            const publicUrl = await uploadProfileImage(file, user.id);
 
-            const { data } = supabase.storage.from("user-profiles").getPublicUrl(path);
-            if (!data?.publicUrl) throw new Error("No public URL");
-
-            await axios.patch(`/api/users/${user.id}`, { profilePic: data.publicUrl });
-            setUser({ ...user, profilePic: data.publicUrl });
+            await axios.patch(`/api/users/${user.id}`, { profilePic: publicUrl });
+            setUser({ ...user, profilePic: publicUrl });
             toast.success("Profile picture updated");
             router.refresh();
         } catch (err) {
