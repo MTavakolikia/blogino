@@ -58,15 +58,15 @@ export function MagicCard(props: MagicCardProps) {
         children,
         className,
         gradientSize = 200,
-        gradientColor = "#262626",
-        gradientOpacity = 0.8,
-        gradientFrom = "#9E7AFF",
-        gradientTo = "#FE8BBB",
+        gradientColor = "#A64B2A",
+        gradientOpacity = 0.5,
+        gradientFrom = "#A64B2A",
+        gradientTo = "#C9A227",
         mode = "gradient",
     } = props;
 
-    const glowFrom = isOrbMode(props) ? (props.glowFrom ?? "#ee4f27") : "#ee4f27";
-    const glowTo = isOrbMode(props) ? (props.glowTo ?? "#6b21ef") : "#6b21ef";
+    const glowFrom = isOrbMode(props) ? (props.glowFrom ?? "#A64B2A") : "#A64B2A";
+    const glowTo = isOrbMode(props) ? (props.glowTo ?? "#C9A227") : "#C9A227";
     const glowAngle = isOrbMode(props) ? (props.glowAngle ?? 90) : 90;
     const glowSize = isOrbMode(props) ? (props.glowSize ?? 420) : 420;
     const glowBlur = isOrbMode(props) ? (props.glowBlur ?? 60) : 60;
