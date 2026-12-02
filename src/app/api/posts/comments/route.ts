@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
+import { notify } from "@/lib/notifications";
 
 export async function GET(req: Request) {
     try {
@@ -58,6 +59,24 @@ export async function POST(req: AuthenticatedRequest) {
                 approved: true,
             },
         });
+
+        // Replies notify the person being answered — a real event, never a
+        // fabricated inbox entry.
+        if (typeof parentId === "string" && parentId) {
+            const parent = await prisma.comment.findUnique({
+                where: { id: parentId },
+                select: { userId: true },
+            });
+            if (parent?.userId && parent.userId !== req.user!.id) {
+                await notify({
+                    userId: parent.userId,
+                    type: "COMMENT_REPLY",
+                    title: "Someone replied to your comment",
+                    body: typeof content === "string" ? content.slice(0, 160) : null,
+                    href: post.slug ? `/post/${post.slug}` : undefined,
+                });
+            }
+        }
 
         return NextResponse.json(newComment, { status: 201 });
     } catch (error) {
