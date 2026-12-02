@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import MediaPicker from "@/components/dashboard/media/MediaPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -301,6 +302,13 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
                                 {form.formState.errors.image.message}
                             </p>
                         )}
+                        <div className="pt-1">
+                            <MediaPicker
+                                onSelect={(url) =>
+                                    form.setValue("image", url, { shouldDirty: true })
+                                }
+                            />
+                        </div>
                     </div>
                 </div>
 
