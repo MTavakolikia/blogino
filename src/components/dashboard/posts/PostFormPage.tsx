@@ -182,9 +182,13 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
                     content: values.content,
                     categoryId: values.categoryId || null,
                     images,
-                    published,
                     ...seoPayload,
                 });
+                // Publication state is changed only through the workflow API,
+                // which records approvals and notifies the author.
+                if (published && !post.published) {
+                    await axios.patch(`/api/posts/${post.id}`, { action: "publish" });
+                }
                 toast.success(
                     published ? "Post saved and published" : "Draft saved",
                 );

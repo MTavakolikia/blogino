@@ -44,6 +44,8 @@ export default async function PostsPage() {
                     id: p.id,
                     title: p.title,
                     published: p.published,
+                    reviewRequestedAt: p.reviewRequestedAt?.toISOString() ?? null,
+                    reviewNote: p.reviewNote,
                     createdAt: p.createdAt.toISOString(),
                     images: p.images,
                     slug: p.slug,
