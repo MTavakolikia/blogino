@@ -1,17 +1,130 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/utils/prisma";
-import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
-import {
-    SEO,
-    describePost,
-    slugify,
-    truncateText,
-} from "@/lib/seo";
 
+import { prisma } from "@/utils/prisma";
+import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
+import { apiError, handleApiError } from "@/utils/api-helpers";
+import { SEO, describePost, slugify, truncateText } from "@/lib/seo";
+import { notifyAdmins } from "@/lib/notifications";
+import { isPostStatus, statusFilter, type PostStatus } from "@/lib/post-status";
+
+const POST_INCLUDE = {
+    author: { select: { id: true, firstName: true, lastName: true, profilePic: true } },
+    category: { select: { id: true, name: true, slug: true } },
+    _count: { select: { likes: true, comments: true } },
+} as const;
+
+/**
+ * Public archive listing.
+ *
+ * Default behaviour (no params) is unchanged: published articles, newest
+ * first, 6 per page — the public pages and the typeahead rely on it.
+ * Dashboard listings pass `scope=mine|all`, `status`, `authorId`, `categoryId`
+ * and `sort` and receive the same shape plus status metadata.
+ */
+export async function GET(request: Request) {
+    try {
+        const { searchParams } = new URL(request.url);
+        const page = Math.max(Number(searchParams.get("page")) || 1, 1);
+        const limit = Math.min(Math.max(Number(searchParams.get("limit")) || 6, 1), 100);
+        const category = searchParams.get("category");
+        const q = searchParams.get("q")?.trim();
+        const sort = searchParams.get("sort");
+        const statusParam = searchParams.get("status");
+        const scope = searchParams.get("scope");
+        const authorId = searchParams.get("authorId");
+
+        const where: Record<string, unknown> = {};
+
+        if (scope === "all" || scope === "mine") {
+            // Dashboard scope. `mine` needs an identity, resolved below.
+            if (scope === "mine") {
+                const auth = await authenticateAPI(request as AuthenticatedRequest);
+                if (auth) return auth;
+                where.authorId = (request as AuthenticatedRequest).user!.id;
+            } else {
+                const auth = await authenticateAPI(request as AuthenticatedRequest, [
+                    "ADMIN",
+                    "AUTHOR",
+                ]);
+                if (auth) return auth;
+                if ((request as AuthenticatedRequest).user!.role !== "ADMIN") {
+                    where.authorId = (request as AuthenticatedRequest).user!.id;
+                }
+            }
+        } else {
+            where.published = true;
+        }
+
+        if (statusParam && isPostStatus(statusParam)) {
+            Object.assign(where, statusFilter(statusParam as PostStatus));
+        }
+
+        if (category) where.categoryId = category;
+        if (authorId) where.authorId = authorId;
+
+        if (q) {
+            where.OR = [
+                { title: { contains: q, mode: "insensitive" } },
+                { excerpt: { contains: q, mode: "insensitive" } },
+            ];
+        }
+
+        const orderBy =
+            sort === "oldest"
+                ? { createdAt: "asc" as const }
+                : sort === "title"
+                    ? { title: "asc" as const }
+                    : sort === "updated"
+                        ? { updatedAt: "desc" as const }
+                        : sort === "views"
+                            ? { views: "desc" as const }
+                            : sort === "popular"
+                                ? { views: "desc" as const }
+                                : { createdAt: "desc" as const };
+
+        const [posts, total] = await Promise.all([
+            prisma.post.findMany({
+                where,
+                skip: (page - 1) * limit,
+                take: limit,
+                orderBy,
+                include: POST_INCLUDE,
+            }),
+            prisma.post.count({ where }),
+        ]);
+
+        return NextResponse.json({
+            posts: posts.map((post) => ({
+                ...post,
+                status: post.published
+                    ? "PUBLISHED"
+                    : post.reviewRequestedAt
+                        ? "IN_REVIEW"
+                        : "DRAFT",
+                createdAt: post.createdAt.toISOString(),
+                updatedAt: post.updatedAt.toISOString(),
+                approvedAt: post.approvedAt?.toISOString() ?? null,
+                reviewRequestedAt: post.reviewRequestedAt?.toISOString() ?? null,
+            })),
+            total,
+            page,
+            totalPages: Math.max(Math.ceil(total / limit), 1),
+        });
+    } catch (error) {
+        return handleApiError(error, "posts.list");
+    }
+}
+
+/** Creates an article. The author is always the authenticated user. */
 export async function POST(request: AuthenticatedRequest) {
     try {
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
+
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body !== "object") {
+            return apiError("We couldn't read that request.", 400, "VALIDATION");
+        }
 
         const {
             title,
@@ -23,118 +136,75 @@ export async function POST(request: AuthenticatedRequest) {
             excerpt,
             metaTitle,
             metaDescription,
-        } = await request.json();
+            status,
+        } = body as Record<string, unknown>;
 
-        if (!title || !content) {
-            return NextResponse.json(
-                {
-                    error: "Missing required fields",
-                    details: "Title and content are required",
-                },
-                { status: 400 },
+        const cleanTitle = typeof title === "string" ? title.trim() : "";
+        const cleanContent = typeof content === "string" ? content : "";
+
+        if (!cleanTitle || !cleanContent.trim()) {
+            return apiError(
+                "A title and some content are required.",
+                400,
+                "VALIDATION",
             );
         }
 
-        // SEO automation: slug and meta description are derived from the
-        // title/content when the author didn't provide them, so every post
-        // gets a readable URL and a search-friendly description.
-        let postSlug: string | null = String(slug ?? "").trim() || null;
-        if (postSlug) postSlug = slugify(postSlug);
+        const desiredStatus =
+            status === "IN_REVIEW" || status === "PUBLISHED" ? status : "DRAFT";
 
-        const cleanExcerpt = String(excerpt ?? "").trim() || null;
-        const cleanMetaTitle = String(metaTitle ?? "").trim() || null;
-        const cleanMetaDescription = String(metaDescription ?? "").trim();
+        let postSlug = typeof slug === "string" ? slugify(slug) : null;
+
+        // Slugs are unique; a duplicate gets a short suffix rather than a 500.
+        if (postSlug && (await prisma.post.findUnique({ where: { slug: postSlug } }))) {
+            postSlug = `${postSlug}-${Date.now().toString(36).slice(-4)}`;
+        }
+
+        const cleanExcerpt = typeof excerpt === "string" ? excerpt.trim() || null : null;
+        const cleanMetaTitle =
+            typeof metaTitle === "string" ? metaTitle.trim() || null : null;
+        const cleanMetaDescription =
+            typeof metaDescription === "string" ? metaDescription.trim() : "";
 
         const autoMetaDescription = cleanMetaDescription
             ? cleanMetaDescription
-            : describePost({ title, excerpt: cleanExcerpt, content });
+            : describePost({ title: cleanTitle, excerpt: cleanExcerpt, content: cleanContent });
 
-        // Author is always the authenticated user — never trusted from the client.
+        const now = new Date();
+
         const post = await prisma.post.create({
             data: {
-                title,
-                content,
-                published: false,
-                authorId: request.user!.id,
-                categoryId: categoryId || null,
-                images: Array.isArray(images) ? images : image ? [image] : [],
+                title: cleanTitle.slice(0, 200),
+                content: cleanContent,
+                published: desiredStatus === "PUBLISHED",
+                authorId: (request as AuthenticatedRequest).user!.id,
+                categoryId: typeof categoryId === "string" && categoryId ? categoryId : null,
+                images: Array.isArray(images)
+                    ? images.filter((value): value is string => typeof value === "string")
+                    : typeof image === "string" && image
+                        ? [image]
+                        : [],
                 slug: postSlug,
                 excerpt: cleanExcerpt,
-                metaTitle: cleanMetaTitle ?? truncateText(title, SEO.TITLE_MAX),
+                metaTitle: cleanMetaTitle ?? truncateText(cleanTitle, SEO.TITLE_MAX),
                 metaDescription: autoMetaDescription,
+                reviewRequestedAt: desiredStatus === "IN_REVIEW" ? now : null,
+                approvedAt: desiredStatus === "PUBLISHED" ? now : null,
             },
+            include: POST_INCLUDE,
         });
+
+        if (desiredStatus === "IN_REVIEW") {
+            await notifyAdmins({
+                type: "SYSTEM",
+                title: "A draft is waiting for review",
+                body: `${(request as AuthenticatedRequest).user!.email} submitted “${post.title}”.`,
+                href: `/dashboard/review`,
+            });
+        }
 
         return NextResponse.json(post, { status: 201 });
     } catch (error) {
-        console.error("Error during post creation:", error);
-        return NextResponse.json(
-            {
-                error: "Failed to create post",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
-            { status: 500 },
-        );
-    }
-}
-
-export async function GET(request: Request) {
-    try {
-        const { searchParams } = new URL(request.url);
-        const page = Number(searchParams.get("page")) || 1;
-        const limit = Number(searchParams.get("limit")) || 6;
-        const category = searchParams.get("category");
-        const q = searchParams.get("q")?.trim();
-        const sort = searchParams.get("sort");
-
-        const skip = (page - 1) * limit;
-
-        // Text search covers the title and the author-written excerpt —
-        // the full body is intentionally excluded to keep the query cheap.
-        const where = {
-            published: true,
-            ...(category && { categoryId: category }),
-            ...(q && {
-                OR: [
-                    { title: { contains: q, mode: "insensitive" as const } },
-                    { excerpt: { contains: q, mode: "insensitive" as const } },
-                ],
-            }),
-        };
-
-        const orderBy =
-            sort === "popular"
-                ? { views: "desc" as const }
-                : sort === "oldest"
-                    ? { createdAt: "asc" as const }
-                    : { createdAt: "desc" as const };
-
-        const [posts, total] = await Promise.all([
-            prisma.post.findMany({
-                where,
-                skip,
-                take: limit,
-                orderBy,
-                include: {
-                    author: { select: { firstName: true, lastName: true } },
-                    category: { select: { name: true } },
-                    _count: { select: { likes: true } },
-                },
-            }),
-            prisma.post.count({ where }),
-        ]);
-
-        return NextResponse.json({
-            posts: posts.map((post) => ({
-                ...post,
-                createdAt: post.createdAt.toISOString(),
-                updatedAt: post.updatedAt.toISOString(),
-                approvedAt: post.approvedAt?.toISOString() || null,
-            })),
-            totalPages: Math.ceil(total / limit),
-        });
-    } catch (error) {
-        console.error("Error fetching posts:", error);
-        return NextResponse.json({ error: "Failed to fetch posts" }, { status: 500 });
+        return handleApiError(error, "posts.create");
     }
 }
