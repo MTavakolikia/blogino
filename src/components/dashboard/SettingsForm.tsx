@@ -26,6 +26,10 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+    changePasswordSchema,
+    type ChangePasswordFormData,
+} from "@/lib/validators/auth";
 
 const profileSchema = z.object({
     firstName: z.string().min(1, "First name is required"),
@@ -34,17 +38,6 @@ const profileSchema = z.object({
 });
 type ProfileValues = z.infer<typeof profileSchema>;
 
-const passwordSchema = z
-    .object({
-        currentPassword: z.string().min(1, "Enter your current password"),
-        newPassword: z.string().min(6, "At least 6 characters"),
-        confirmPassword: z.string().min(1, "Confirm your new password"),
-    })
-    .refine((d) => d.newPassword === d.confirmPassword, {
-        message: "Passwords don't match",
-        path: ["confirmPassword"],
-    });
-type PasswordValues = z.infer<typeof passwordSchema>;
 
 export default function SettingsForm({
     user: initialUser,
@@ -56,6 +49,8 @@ export default function SettingsForm({
     const [savingProfile, setSavingProfile] = React.useState(false);
     const [savingPassword, setSavingPassword] = React.useState(false);
     const [showNew, setShowNew] = React.useState(false);
+    const [showCurrent, setShowCurrent] = React.useState(false);
+    const [showConfirm, setShowConfirm] = React.useState(false);
 
     const profileForm = useForm<ProfileValues>({
         resolver: zodResolver(profileSchema),
@@ -66,8 +61,8 @@ export default function SettingsForm({
         },
     });
 
-    const passwordForm = useForm<PasswordValues>({
-        resolver: zodResolver(passwordSchema),
+    const passwordForm = useForm<ChangePasswordFormData>({
+        resolver: zodResolver(changePasswordSchema),
         defaultValues: {
             currentPassword: "",
             newPassword: "",
@@ -212,12 +207,27 @@ export default function SettingsForm({
                     >
                         <div className="space-y-2">
                             <Label htmlFor="currentPassword">Current password</Label>
-                            <Input
-                                id="currentPassword"
-                                type="password"
-                                autoComplete="current-password"
-                                {...passwordForm.register("currentPassword")}
-                            />
+                            <div className="relative">
+                                <Input
+                                    id="currentPassword"
+                                    type={showCurrent ? "text" : "password"}
+                                    autoComplete="current-password"
+                                    className="pr-10"
+                                    {...passwordForm.register("currentPassword")}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCurrent((v) => !v)}
+                                    aria-label={showCurrent ? "Hide password" : "Show password"}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+                                >
+                                    {showCurrent ? (
+                                        <EyeOff className="h-4 w-4" />
+                                    ) : (
+                                        <Eye className="h-4 w-4" />
+                                    )}
+                                </button>
+                            </div>
                             {passwordForm.formState.errors.currentPassword && (
                                 <p className="text-xs text-destructive">
                                     {passwordForm.formState.errors.currentPassword.message}
@@ -253,15 +263,33 @@ export default function SettingsForm({
                                         {passwordForm.formState.errors.newPassword.message}
                                     </p>
                                 )}
+                                <p className="text-xs text-muted-foreground">
+                                    At least 8 characters, with a letter and a number.
+                                </p>
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="confirmPassword">Confirm new password</Label>
-                                <Input
-                                    id="confirmPassword"
-                                    type={showNew ? "text" : "password"}
-                                    autoComplete="new-password"
-                                    {...passwordForm.register("confirmPassword")}
-                                />
+                                <div className="relative">
+                                    <Input
+                                        id="confirmPassword"
+                                        type={showConfirm ? "text" : "password"}
+                                        autoComplete="new-password"
+                                        className="pr-10"
+                                        {...passwordForm.register("confirmPassword")}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowConfirm((v) => !v)}
+                                        aria-label={showConfirm ? "Hide password" : "Show password"}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        {showConfirm ? (
+                                            <EyeOff className="h-4 w-4" />
+                                        ) : (
+                                            <Eye className="h-4 w-4" />
+                                        )}
+                                    </button>
+                                </div>
                                 {passwordForm.formState.errors.confirmPassword && (
                                     <p className="text-xs text-destructive">
                                         {passwordForm.formState.errors.confirmPassword.message}

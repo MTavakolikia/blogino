@@ -8,47 +8,72 @@ interface AuthTokenPayload {
     role: string;
 }
 
-const protectedRoutes = {
+/**
+ * Route → allowed roles. Longest-prefix wins, so `/dashboard/posts/create`
+ * can be stricter than `/dashboard/posts`.
+ */
+const protectedRoutes: Record<string, string[]> = {
     "/dashboard": ["ADMIN", "AUTHOR", "USER"],
-    "/dashboard/admin": ["ADMIN"],
-    "/dashboard/posts/manage": ["ADMIN", "AUTHOR"],
     "/dashboard/user-management": ["ADMIN"],
-    "/dashboard/posts/create": ["ADMIN", "AUTHOR"],
+    "/dashboard/comments": ["ADMIN"],
+    "/dashboard/review": ["ADMIN"],
+    "/dashboard/site-settings": ["ADMIN"],
+    "/dashboard/media": ["ADMIN", "AUTHOR"],
     "/dashboard/posts": ["ADMIN", "AUTHOR"],
-    "/dashboard/liked-post": ["ADMIN", "AUTHOR", "USER"],
+    "/dashboard/manage-categories": ["ADMIN", "AUTHOR"],
+    "/dashboard/analytics": ["ADMIN", "AUTHOR"],
+    "/dashboard/seo": ["ADMIN", "AUTHOR"],
+    "/dashboard/notifications": ["ADMIN", "AUTHOR", "USER"],
+    "/dashboard/my-comments": ["ADMIN", "AUTHOR", "USER"],
     "/dashboard/saved-post": ["ADMIN", "AUTHOR", "USER"],
+    "/dashboard/liked-post": ["ADMIN", "AUTHOR", "USER"],
+    "/dashboard/profile": ["ADMIN", "AUTHOR", "USER"],
+    "/dashboard/settings": ["ADMIN", "AUTHOR", "USER"],
 };
 
-const publicRoutes = [
-    "/",
-    "/posts",
+const PUBLIC_PREFIXES = [
+    "/api/auth",
     "/api/posts",
+    "/api/categories",
+    "/api/newsletter",
     "/login",
     "/register",
+    "/forget-password",
+    "/forgot-password",
+    "/reset-password",
     "/unauthorized",
-    "/api/auth",
+    "/forbidden",
+    "/terms",
+    "/privacy",
 ];
 
+function requiredRolesFor(pathname: string): string[] | null {
+    const matches = Object.entries(protectedRoutes)
+        .filter(([route]) => pathname === route || pathname.startsWith(`${route}/`))
+        .sort((a, b) => b[0].length - a[0].length);
+
+    return matches[0]?.[1] ?? null;
+}
+
+function loginRedirect(request: NextRequest, reason?: "session") {
+    const url = new URL("/login", request.url);
+    url.searchParams.set("next", request.nextUrl.pathname);
+    if (reason) url.searchParams.set("reason", reason);
+    return NextResponse.redirect(url);
+}
+
 export async function middleware(request: NextRequest) {
-    const path = request.nextUrl.pathname;
+    const { pathname } = request.nextUrl;
 
-    if (publicRoutes.some(route => path.startsWith(route))) {
+    if (PUBLIC_PREFIXES.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
         return NextResponse.next();
     }
 
-    const requiredRoles = Object.entries(protectedRoutes).find(([route]) =>
-        path.startsWith(route)
-    )?.[1];
-
-    if (!requiredRoles) {
-        return NextResponse.next();
-    }
+    const requiredRoles = requiredRolesFor(pathname);
+    if (!requiredRoles) return NextResponse.next();
 
     const token = request.cookies.get("auth_token")?.value;
-
-    if (!token) {
-        return NextResponse.redirect(new URL("/login", request.url));
-    }
+    if (!token) return loginRedirect(request);
 
     try {
         const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
@@ -56,25 +81,31 @@ export async function middleware(request: NextRequest) {
         const decoded = payload as unknown as AuthTokenPayload;
 
         if (!requiredRoles.includes(decoded.role)) {
-            return NextResponse.redirect(new URL("/unauthorized", request.url));
+            // A signed-in user in the wrong area gets the 403 page, not a
+            // login prompt — signing in again would not help.
+            const url = new URL("/forbidden", request.url);
+            url.searchParams.set("from", pathname);
+            return NextResponse.redirect(url);
         }
 
-        const response = NextResponse.next();
-        response.headers.set("x-user", JSON.stringify({
-            id: decoded.id,
-            role: decoded.role,
-            email: decoded.email
-        }));
+        // Hand the identity to server components without a second JWT parse.
+        const headers = new Headers(request.headers);
+        headers.set(
+            "x-user",
+            JSON.stringify({
+                id: decoded.id,
+                role: decoded.role,
+                email: decoded.email,
+            }),
+        );
 
-        return response;
+        return NextResponse.next({ request: { headers } });
     } catch (error) {
-        console.error("Authentication error:", error);
-        return NextResponse.redirect(new URL("/login", request.url));
+        console.error("[middleware] invalid auth token", error);
+        return loginRedirect(request, "session");
     }
 }
 
 export const config = {
-    matcher: [
-        "/((?!_next/static|_next/image|favicon.ico|public).*)",
-    ],
-}; 
+    matcher: ["/((?!_next/static|_next/image|favicon.ico|public).*)"],
+};
