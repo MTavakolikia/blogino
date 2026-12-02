@@ -1,49 +1,64 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, CloudOff } from "lucide-react";
+
+import {
+    ErrorBrowseAction,
+    ErrorHomeAction,
+    ErrorPageShell,
+    RetryAction,
+} from "@/components/errors/ErrorPageShell";
+import { isServiceUnavailable } from "@/lib/error-codes";
 
 export default function RootError({
     error,
-    reset,
+    retry,
 }: {
     error: Error & { digest?: string };
-    reset: () => void;
+    retry: () => void;
 }) {
     useEffect(() => {
-        // The full error is still logged by Next.js on the server.
+        // The server keeps the full stack trace; the browser only logs the
+        // digested error so the two can be matched in the logs.
         console.error(error);
     }, [error]);
 
+    // A database outage is a 503, not a bug — say so instead of blaming the
+    // page. The server has already logged the driver error.
+    if (isServiceUnavailable(error)) {
+        return (
+            <ErrorPageShell
+                code="503"
+                eyebrow="Temporarily unavailable"
+                title="The archive is briefly offline"
+                description="We can’t reach the article database right now, so this page can’t be rendered. Nothing has been lost — try again in a moment."
+                icon={CloudOff}
+                actions={
+                    <>
+                        <RetryAction onRetry={retry} />
+                        <ErrorHomeAction primary={false} />
+                    </>
+                }
+            />
+        );
+    }
+
     return (
-        <div className="mx-auto max-w-2xl px-4 py-20">
-            <div
-                role="alert"
-                className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8"
-            >
-                <div className="flex items-start gap-3">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden />
-                    <div>
-                        <h1 className="text-xl font-semibold tracking-tight">
-                            Something went wrong
-                        </h1>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                            We couldn&apos;t load this page. This usually means the
-                            database is unavailable — run{" "}
-                            <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                                npm run db
-                            </code>{" "}
-                            locally, then try again.
-                        </p>
-                        <button
-                            onClick={reset}
-                            className="mt-6 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
-                        >
-                            Try again
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <ErrorPageShell
+            code="500"
+            eyebrow="Something went wrong"
+            title="We couldn’t render this page"
+            description="An unexpected error stopped this page from loading. It has been logged with a reference so it can be traced."
+            icon={AlertTriangle}
+            reference={error.digest}
+            actions={
+                <>
+                    <RetryAction onRetry={retry} />
+                    <ErrorHomeAction primary={false} />
+                    <ErrorBrowseAction />
+                </>
+            }
+        />
     );
 }
