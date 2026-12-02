@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/utils/prisma";
+import { getOptionalUser } from "@/utils/dashboardAuth";
 
 const COOKIE_NAME = "blogino_viewed";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -33,7 +34,12 @@ export async function POST(
             return NextResponse.json({ views: post.views, alreadyViewed: true });
         }
 
-        await prisma.postView.create({ data: { postId: post.id } });
+        // Signed-in readers get a personal history entry; anonymous views
+        // remain unattributed.
+        const viewer = await getOptionalUser();
+        await prisma.postView.create({
+            data: { postId: post.id, userId: viewer?.id ?? null },
+        });
         await prisma.post.update({
             where: { id: post.id },
             data: { views: { increment: 1 } },

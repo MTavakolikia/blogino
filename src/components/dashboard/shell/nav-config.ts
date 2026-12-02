@@ -1,6 +1,7 @@
 import {
     Bell,
     Bookmark,
+    BookOpen,
     ClipboardCheck,
     FileText,
     Heart,
@@ -103,6 +104,13 @@ const NAV: NavGroup[] = [
                 roles: ["ADMIN", "AUTHOR", "USER"],
                 description: "Your comment history",
             },
+            {
+                title: "Reading history",
+                href: "/dashboard/history",
+                icon: BookOpen,
+                roles: ["ADMIN", "AUTHOR", "USER"],
+                description: "Articles you’ve opened",
+            },
         ],
     },
     {
@@ -156,6 +164,13 @@ const NAV: NavGroup[] = [
                 icon: Settings,
                 roles: ["ADMIN"],
                 description: "Site configuration",
+            },
+            {
+                title: "Audit log",
+                href: "/dashboard/audit",
+                icon: ClipboardCheck,
+                roles: ["ADMIN"],
+                description: "Sensitive changes and their authors",
             },
         ],
     },
