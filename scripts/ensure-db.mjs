@@ -1,6 +1,6 @@
 // Makes `npm run dev` work out of the box: if the local Postgres cluster is
 // not running, start it in the background and wait until it accepts connections.
-// Production deployments should set DATABASE_URL to a hosted database instead.
+// Hosted deployments should set DATABASE_URL_POOLED (or POSTGRES_URL) instead.
 
 import net from "node:net";
 import { spawn } from "node:child_process";
@@ -12,7 +12,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 dotenv.config({ path: path.join(ROOT, ".env") });
 
 const DEFAULT_PORT = 54322;
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl =
+    process.env.DATABASE_URL_POOLED ??
+    process.env.POSTGRES_URL ??
+    process.env.DATABASE_URL;
 let target;
 
 try {

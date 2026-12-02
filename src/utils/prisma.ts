@@ -1,11 +1,16 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const connectionString = process.env.DATABASE_URL;
+// Prefer the pooled Vercel/Prisma Postgres URL for serverless queries, then the
+// direct URL, and finally the local database URL for offline development.
+const connectionString =
+    process.env.DATABASE_URL_POOLED ??
+    process.env.POSTGRES_URL ??
+    process.env.DATABASE_URL;
 
 if (!connectionString) {
     throw new Error(
-        "DATABASE_URL is not set. Copy .env.example to .env and start the local database with `npm run db`.",
+        "No database URL is set. Add DATABASE_URL_POOLED (or POSTGRES_URL) to .env, or start the local database with `npm run db`.",
     );
 }
 
