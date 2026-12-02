@@ -14,7 +14,26 @@ export async function PATCH(req: AuthenticatedRequest) {
         const authError = await authenticateAPI(req);
         if (authError) return authError;
 
-        const { id, content } = await req.json();
+        const { id, content, approved } = await req.json();
+
+        // Moderation is an explicit, admin-only action — never part of editing.
+        if (id && typeof approved === "boolean") {
+            if (req.user!.role !== "ADMIN") {
+                return NextResponse.json(
+                    { error: "Only an editor can moderate comments." },
+                    { status: 403 },
+                );
+            }
+            const target = await prisma.comment.findUnique({ where: { id } });
+            if (!target) {
+                return NextResponse.json({ error: "Comment not found." }, { status: 404 });
+            }
+            const updated = await prisma.comment.update({
+                where: { id },
+                data: { approved },
+            });
+            return NextResponse.json(updated, { status: 200 });
+        }
 
         if (!id || !content) {
             return NextResponse.json({ error: "Comment ID and text are required." }, { status: 400 });
