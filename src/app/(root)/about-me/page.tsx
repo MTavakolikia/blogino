@@ -16,6 +16,8 @@ import Marquee from "@/components/magicui/marquee";
 import { NumberTicker } from "@/components/magicui/number-ticker";
 import { TextReveal } from "@/components/magicui/text-reveal";
 import { WordRotate } from "@/components/magicui/word-rotate";
+import { ProgressiveBlur } from "@/components/magicui/progressive-blur";
+import { Terminal, AnimatedSpan } from "@/components/magicui/terminal";
 import { AuthorCard } from "@/components/posts/AuthorCard";
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/root/SectionHeading";
@@ -169,6 +171,8 @@ export default async function AboutPage() {
                         </Button>
                     </div>
                 </div>
+
+                <ProgressiveBlur position="bottom" height="25%" />
             </div>
 
             {/* Topics marquee */}
@@ -294,6 +298,63 @@ export default async function AboutPage() {
                             ))}
                         </div>
                     </TooltipProvider>
+                </div>
+            </div>
+
+            {/* Under the hood */}
+            <div className="mx-auto max-w-7xl px-4 py-10 md:px-6 md:py-16">
+                <SectionHeading
+                    eyebrow="Under the hood"
+                    title="How a post ships"
+                    description="Every article goes through the same short pipeline — draft, review, then live to the open web."
+                />
+
+                <div className="mt-8 grid items-stretch gap-6 md:grid-cols-2">
+                    <Terminal className="w-full">
+                        <AnimatedSpan>
+                            <span className="text-primary">$</span> write the draft in TipTap
+                        </AnimatedSpan>
+                        <AnimatedSpan>
+                            <span className="text-primary">$</span> a second editor reads it end to end
+                        </AnimatedSpan>
+                        <AnimatedSpan>
+                            <span className="text-primary">$</span> publish — the SEO layer writes the slug,
+                            meta and sitemap entry
+                        </AnimatedSpan>
+                        <AnimatedSpan>
+                            <span className="text-emerald-400">✓</span> live on the blog, the RSS feed and
+                            search results
+                        </AnimatedSpan>
+                    </Terminal>
+
+                    <div className="flex flex-col justify-center gap-4 rounded-2xl border border-border/70 bg-muted/20 p-6">
+                        {[
+                            {
+                                title: "Readable URLs",
+                                text: "Each post gets a human slug URL instead of a database id — good for links, good for search.",
+                            },
+                            {
+                                title: "Search-ready metadata",
+                                text: "Open Graph tags, JSON-LD, canonical links and the sitemap are generated automatically on every page load.",
+                            },
+                            {
+                                title: "No stale feeds",
+                                text: "The RSS feed and sitemap are built live from the database, so new posts appear the moment they're published.",
+                            },
+                        ].map((item) => (
+                            <div key={item.title} className="flex gap-3">
+                                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+                                    ✓
+                                </span>
+                                <div>
+                                    <p className="text-sm font-semibold">{item.title}</p>
+                                    <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
+                                        {item.text}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
                 </div>
             </div>
 

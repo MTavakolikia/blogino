@@ -8,8 +8,11 @@ import Navbar from "@/components/root/navbar/Navbar";
 import Footer from "@/components/footer/Footer";
 import BottomNav from "@/components/root/bottom-nav/BottomNav";
 import { Toaster } from "@/components/ui/sonner";
+import { ScrollProgress } from "@/components/magicui/scroll-progress";
+import { getSiteUrl } from "@/lib/seo";
 
 export const metadata: Metadata = {
+    metadataBase: new URL(getSiteUrl()),
     title: {
         default: "Blogino",
         template: "%s · Blogino",
@@ -25,6 +28,18 @@ export const metadata: Metadata = {
         "business",
         "science",
     ],
+    openGraph: {
+        siteName: "Blogino",
+        type: "website",
+        locale: "en_US",
+        url: getSiteUrl(),
+        description:
+            "In-depth articles on technology, programming, design, business and science — written to be read, not skimmed.",
+    },
+    twitter: {
+        card: "summary_large_image",
+        site: "Blogino",
+    },
 };
 
 // The "theme" cookie mirrors the user's explicit choice (set client-side by
@@ -54,6 +69,7 @@ export default async function RootLayout({
         >
             <body className="min-h-dvh flex flex-col">
                 <ThemeProvider>
+                    <ScrollProgress />
                     <Navbar />
                     <main className="flex-1 pb-16 md:pb-0">{children}</main>
                     <Footer />

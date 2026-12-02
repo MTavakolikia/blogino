@@ -33,7 +33,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import axios from "axios";
 import { useRouter } from "next/navigation";
-// import { uploadImage } from "@/utils/supabase";
+// import { uploadProfileImage } from "@/lib/upload";
 // import { ImageIcon, Loader2 } from "lucide-react";
 
 interface UserFormDialogProps {
@@ -101,8 +101,7 @@ export default function UserFormDialog({ mode, user }: UserFormDialogProps) {
 
     //     setIsUploading(true);
     //     try {
-    //         const path = `${Date.now()}-${file.name}`;
-    //         const url = await uploadImage(file, 'user-profiles', path);
+    //         const url = await uploadProfileImage(file, user?.id ?? "");
     //         form.setValue('profilePic', url);
     //         setPreviewUrl(url);
     //     } catch (error) {

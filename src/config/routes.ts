@@ -12,6 +12,8 @@ const routes = {
     likedPost: "/dashboard/liked-post",
     savedPost: "/dashboard/saved-post",
     userManagement: "/dashboard/user-management",
+    analytics: "/dashboard/analytics",
+    seo: "/dashboard/seo",
     api: {
         posts: "/api/posts",
         postDetails: (id: string) => `/api/posts/${id}`,

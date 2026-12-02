@@ -1,6 +1,8 @@
 # Blogino
 
-A Next.js 16 blog with Prisma 7 and a local PostgreSQL database.
+A Next.js 16 blog with Prisma 7 and PostgreSQL. Production uses Vercel/Prisma
+Postgres and Vercel Blob; local development falls back to the bundled Postgres
+cluster when no hosted URL is configured.
 
 ## Local setup
 
@@ -24,7 +26,21 @@ npm run seed
 If the database is not reachable, pages now show a friendly
 "Articles are temporarily unavailable" notice instead of a raw
 `PrismaClientKnownRequestError`, and the full error is still logged on the
-server. In production, set `DATABASE_URL` to your hosted database.
+server.
+
+### Vercel database and file storage
+
+The app reads its hosted connection strings from the variables added by the
+Vercel/Prisma Postgres integration:
+
+- `DATABASE_URL_POOLED` — used by the app at runtime (serverless-friendly).
+- `POSTGRES_URL` / `PRISMA_DATABASE_URL` — direct connections used by
+  migrations and the seed script.
+- `BLOB_READ_WRITE_TOKEN` — required for profile image uploads to Vercel Blob.
+
+When `DATABASE_URL_POOLED` or `POSTGRES_URL` is set, `npm run dev` skips the
+local database. To use the bundled Postgres cluster instead, unset those
+variables and keep `DATABASE_URL` pointed at `localhost:54322`.
 
 ### Demo accounts
 

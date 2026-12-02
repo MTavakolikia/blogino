@@ -49,9 +49,16 @@ const CATEGORY_IMAGE_KEYWORD = {
     Science: "science",
 };
 
-const DATABASE_URL = process.env.DATABASE_URL;
+// Prefer a direct connection for bulk seeding, then fall back to pooled/local.
+const DATABASE_URL =
+    process.env.POSTGRES_URL ??
+    process.env.PRISMA_DATABASE_URL ??
+    process.env.DATABASE_URL_POOLED ??
+    process.env.DATABASE_URL;
 if (!DATABASE_URL) {
-    console.error("DATABASE_URL is not set. Is it in your .env file?");
+    console.error(
+        "No database URL is set. Add DATABASE_URL_POOLED (or POSTGRES_URL) to your .env file.",
+    );
     process.exit(1);
 }
 
