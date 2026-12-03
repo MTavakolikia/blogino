@@ -2,13 +2,24 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Newspaper } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+/** Hosts that are not reliably reachable from the browser or the image optimizer. */
+function needsLocalArtwork(src: string | null | undefined): boolean {
+    if (!src) return true;
+    try {
+        const host = new URL(src, "https://blogino.local").hostname;
+        return host === "loremflickr.com" || host === "picsum.photos";
+    } catch {
+        return true;
+    }
+}
+
 /**
- * Cover image with a quiet editorial fallback. Missing or failing images fall
- * back to warm paper and a hairline frame rather than a decorative gradient.
+ * Article cover with a dependable local fallback. A missing, unsupported or
+ * failing image becomes deterministic editorial artwork instead of an empty
+ * frame, so every story in the archive has a visible thumbnail.
  */
 export default function PostCover({
     src,
@@ -28,30 +39,19 @@ export default function PostCover({
     iconClassName?: string;
 }) {
     const [failed, setFailed] = useState(false);
+    const key = encodeURIComponent(alt || src || "Blogino");
 
-    if (!src || failed) {
+    if (!src || failed || needsLocalArtwork(src)) {
         return (
-            <div
-                aria-hidden="true"
-                className={cn(
-                    "relative flex h-full w-full flex-col items-center justify-center gap-2",
-                    "border border-border/60 bg-[#F3F0E8] dark:bg-[#1E1C18]",
-                )}
-            >
-                <div
-                    className="pointer-events-none absolute inset-3 border border-border/40"
-                    aria-hidden
-                />
-                <Newspaper
-                    className={cn("relative h-9 w-9 text-primary/50", iconClassName)}
-                    strokeWidth={1.5}
-                />
-                {label && (
-                    <span className="relative px-4 text-center text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
-                        {label}
-                    </span>
-                )}
-            </div>
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+                src={`/api/covers/${key}`}
+                alt={alt || label || "Article cover"}
+                className={cn("h-full w-full object-cover", className)}
+                loading={priority ? "eager" : "lazy"}
+                sizes={sizes}
+                aria-hidden={!alt}
+            />
         );
     }
 
