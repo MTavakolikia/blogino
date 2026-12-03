@@ -29,6 +29,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import PostPagination from "@/components/posts/PostPagination";
 import { postPath } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
@@ -71,11 +72,24 @@ export default function DashboardPostList({
     const [query, setQuery] = React.useState("");
     const [pendingId, setPendingId] = React.useState<string | null>(null);
     const [deleting, setDeleting] = React.useState<DashboardPostRow | null>(null);
+    const [page, setPage] = React.useState(1);
+    const pageSize = 10;
 
     const visible = posts.filter((p) => {
         if (filter !== "all" && statusOf(p) !== filter) return false;
         return p.title.toLowerCase().includes(query.trim().toLowerCase());
     });
+
+    const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+    const currentPage = Math.min(page, totalPages);
+    const pagedPosts = visible.slice(
+        (currentPage - 1) * pageSize,
+        currentPage * pageSize,
+    );
+
+    React.useEffect(() => {
+        setPage(1);
+    }, [filter, query]);
 
     const counts = {
         all: posts.length,
@@ -191,7 +205,7 @@ export default function DashboardPostList({
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {visible.map((post) => (
+                    {pagedPosts.map((post) => (
                         <div
                             key={post.id}
                             className="group flex flex-wrap items-center gap-4 rounded-xl border border-border/70 bg-card p-4 shadow-sm transition-colors hover:border-primary/30"
@@ -320,6 +334,14 @@ export default function DashboardPostList({
                         </div>
                     ))}
                 </div>
+            )}
+
+            {totalPages > 1 && (
+                <PostPagination
+                    currentPage={currentPage}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
+                />
             )}
 
             <AlertDialog
