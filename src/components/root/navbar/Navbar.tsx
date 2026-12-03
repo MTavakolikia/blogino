@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, Newspaper, Rss } from "lucide-react";
+import { Menu } from "lucide-react";
 
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import { ThemeToggler } from "./ThemeToggler";
 import { UserDropDownButton } from "./UserDropDownButton";
 import SearchBox from "./SearchBox";
@@ -38,17 +39,7 @@ function Navbar() {
         <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/60">
             <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 md:h-16 md:px-6">
                 {/* Logo */}
-                <Link
-                    href="/"
-                    className="group flex shrink-0 items-center gap-2"
-                >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary/20">
-                        <Rss className="h-5 w-5" />
-                    </span>
-                    <span className="hidden text-lg font-semibold tracking-tighter sm:block">
-                        Blogino
-                    </span>
-                </Link>
+                <SiteLogo />
 
                 {/* Desktop nav */}
                 <nav className="hidden items-center gap-1 md:flex">
@@ -94,11 +85,8 @@ function Navbar() {
                         </SheetTrigger>
                         <SheetContent side="right" className="w-72 p-0">
                             <SheetHeader className="border-b border-border/60 px-5 py-4 text-left">
-                                <SheetTitle className="flex items-center gap-2 text-base">
-                                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                        <Newspaper className="h-4 w-4" />
-                                    </span>
-                                    Blogino
+                                <SheetTitle className="flex items-center">
+                                    <SiteLogo size="sm" />
                                 </SheetTitle>
                             </SheetHeader>
                             <div className="space-y-4 p-5">

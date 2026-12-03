@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/sidebar";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
-import { Brand } from "@/components/brand/Logo";
+import { SiteLogo } from "@/components/brand/SiteLogo";
 import {
     navGroupsForRole,
     type DashboardRole,
@@ -25,10 +25,11 @@ export function AppSidebar({
     return (
         <Sidebar collapsible="icon" {...props}>
             <SidebarHeader>
-                <Brand
+                <SiteLogo
                     size="sm"
                     href={routes.home}
                     className="justify-center py-2"
+                    wordmarkClassName="block text-base group-data-[collapsible=icon]:hidden"
                 />
             </SidebarHeader>
             <SidebarContent>
