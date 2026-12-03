@@ -183,18 +183,16 @@ export default async function SinglePostPage({ params }: PostPageProps) {
             {/* Body */}
             <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-10 md:px-6 lg:grid-cols-[1fr_320px] lg:py-14">
                 <div className="min-w-0 max-w-3xl">
-                    {cover && (
-                        <div className="relative mb-8 aspect-[16/9] w-full overflow-hidden rounded-lg border border-border/70 bg-muted">
-                            <PostCover
-                                src={cover}
-                                alt={post.title}
-                                label={post.category?.name}
-                                priority
-                                sizes="(max-width: 1024px) 100vw, 70vw"
-                                className="object-cover"
-                            />
-                        </div>
-                    )}
+                    <div className="relative mb-8 aspect-[16/10] w-full overflow-hidden rounded-lg border border-border/70 bg-muted">
+                        <PostCover
+                            src={cover}
+                            alt={post.title}
+                            label={post.category?.name}
+                            priority
+                            sizes="(max-width: 1024px) 100vw, 70vw"
+                            className="object-cover"
+                        />
+                    </div>
 
                     <div className="prose prose-base max-w-none dark:prose-invert lg:prose-lg prose-headings:font-semibold prose-headings:tracking-tight prose-p:leading-relaxed prose-strong:text-foreground prose-li:marker:text-muted-foreground">
                         <PostContent content={post.content} />
