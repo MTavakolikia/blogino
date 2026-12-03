@@ -29,6 +29,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import PostCover from "@/components/posts/PostCover";
 import PostPagination from "@/components/posts/PostPagination";
 import { postPath } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -210,18 +211,13 @@ export default function DashboardPostList({
                             key={post.id}
                             className="group flex flex-wrap items-center gap-4 rounded-xl border border-border/70 bg-card p-4 shadow-sm transition-colors hover:border-primary/30"
                         >
-                            {/* Cover placeholder */}
-                            <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-muted/40">
-                                {post.images?.[0] ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                        src={post.images[0]}
-                                        alt=""
-                                        className="h-full w-full object-cover"
-                                    />
-                                ) : (
-                                    <FileText className="h-5 w-5 text-muted-foreground/50" />
-                                )}
+                            {/* Cover thumbnail — uses the same fallback as public pages */}
+                            <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
+                                <PostCover
+                                    src={post.images?.[0]}
+                                    alt={post.title}
+                                    className="h-full w-full object-cover"
+                                />
                             </div>
 
                             <div className="min-w-0 flex-1">
