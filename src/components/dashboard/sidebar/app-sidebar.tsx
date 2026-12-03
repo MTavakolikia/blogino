@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import {
     Sidebar,
     SidebarContent,
@@ -27,9 +25,11 @@ export function AppSidebar({
     return (
         <Sidebar collapsible="icon" {...props}>
             <SidebarHeader>
-                <Link href={routes.home} className="flex items-center justify-center py-2">
-                    <Brand size="sm" />
-                </Link>
+                <Brand
+                    size="sm"
+                    href={routes.home}
+                    className="justify-center py-2"
+                />
             </SidebarHeader>
             <SidebarContent>
                 {groups.map((group) => (
