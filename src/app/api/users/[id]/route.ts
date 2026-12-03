@@ -1,46 +1,197 @@
 import { NextResponse } from "next/server";
+
 import { prisma } from "@/utils/prisma";
-import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
+import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
+import { apiError, handleApiError, optionalString } from "@/utils/api-helpers";
+import { logAudit } from "@/lib/audit";
 import { purgeUser } from "@/utils/purgeUser";
 
-export async function PATCH(
-    request: AuthenticatedRequest,
-    { params }: { params: Promise<{ id: string }> },
-) {
+const ROLES = ["ADMIN", "AUTHOR", "USER"] as const;
+
+type Params = { params: Promise<{ id: string }> };
+
+/** Self or admin. Returns 404 for other people's profiles — no PII leak. */
+export async function GET(request: AuthenticatedRequest, { params }: Params) {
     try {
         const authError = await authenticateAPI(request);
         if (authError) return authError;
 
-        const body = await request.json();
-        const { profilePic, role, active } = body;
-        const { id: userId } = await params;
-
+        const { id } = await params;
         const isAdmin = request.user!.role === "ADMIN";
-        const isSelf = request.user!.id === userId;
 
-        if (!isAdmin && !isSelf) {
-            return NextResponse.json(
-                { error: "You can only update your own profile" },
-                { status: 403 },
-            );
+        if (!isAdmin && request.user!.id !== id) {
+            return apiError("That profile doesn't exist.", 404, "NOT_FOUND");
         }
 
+        const user = await prisma.user.findUnique({
+            where: { id },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                role: true,
+                active: true,
+                bio: true,
+                profilePic: true,
+                createdAt: true,
+                _count: { select: { posts: true, comments: true, likes: true } },
+            },
+        });
+
+        if (!user) return apiError("That profile doesn't exist.", 404, "NOT_FOUND");
+
+        return NextResponse.json({
+            ...user,
+            createdAt: user.createdAt.toISOString(),
+        });
+    } catch (error) {
+        return handleApiError(error, "users.get");
+    }
+}
+
+/**
+ * Updates a user.
+ *
+ * - anyone may edit their own name, bio and avatar;
+ * - only an admin may change a role or activate/deactivate an account;
+ * - nobody may change their own role through this endpoint (that requires a
+ *   second administrator), and the last remaining admin can never be demoted
+ *   or deactivated.
+ */
+export async function PATCH(request: AuthenticatedRequest, { params }: Params) {
+    try {
+        const authError = await authenticateAPI(request);
+        if (authError) return authError;
+
+        const { id } = await params;
+        const isSelf = request.user!.id === id;
+        const isAdmin = request.user!.role === "ADMIN";
+
+        if (!isSelf && !isAdmin) {
+            return apiError("You can only edit your own profile.", 403, "FORBIDDEN");
+        }
+
+        const target = await prisma.user.findUnique({
+            where: { id },
+            select: { id: true, role: true, active: true, email: true },
+        });
+
+        if (!target) return apiError("That user doesn't exist.", 404, "NOT_FOUND");
+
+        const body = await request.json().catch(() => null);
+        if (!body) return apiError("We couldn't read that request.", 400, "VALIDATION");
+
+        const payload = body as Record<string, unknown>;
         const data: Record<string, unknown> = {};
-        if (profilePic !== undefined) data.profilePic = profilePic;
 
-        // Sensitive fields are admin-only.
-        if (isAdmin) {
-            if (role !== undefined) {
-                if (!["ADMIN", "AUTHOR", "USER"].includes(role)) {
-                    return NextResponse.json({ error: "Invalid role" }, { status: 400 });
-                }
-                data.role = role;
-            }
-            if (active !== undefined) data.active = active;
+        // Profile fields — self or admin.
+        if (typeof payload.firstName === "string") {
+            const value = payload.firstName.trim();
+            if (!value) return apiError("First name can't be empty.", 400, "VALIDATION");
+            data.firstName = value.slice(0, 80);
         }
 
-        const updatedUser = await prisma.user.update({
-            where: { id: userId },
+        if (typeof payload.lastName === "string") {
+            const value = payload.lastName.trim();
+            if (!value) return apiError("Last name can't be empty.", 400, "VALIDATION");
+            data.lastName = value.slice(0, 80);
+        }
+
+        if ("bio" in payload) data.bio = optionalString(payload.bio, 600);
+        if ("profilePic" in payload) data.profilePic = optionalString(payload.profilePic, 500);
+
+        if (typeof payload.email === "string") {
+            const email = payload.email.trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return apiError("Enter a valid email address.", 400, "VALIDATION");
+            }
+            if (email !== target.email) {
+                const clash = await prisma.user.findUnique({ where: { email } });
+                if (clash) {
+                    return apiError(
+                        "Another account already uses that email.",
+                        409,
+                        "USER_EXISTS",
+                    );
+                }
+                data.email = email;
+            }
+        }
+
+        // Privileged fields — admin only, never on yourself.
+        if ("role" in payload) {
+            if (!isAdmin) {
+                return apiError("Only an administrator can change roles.", 403, "FORBIDDEN");
+            }
+            if (isSelf) {
+                return apiError(
+                    "You can't change your own role. Ask another administrator.",
+                    403,
+                    "SELF_ROLE_CHANGE",
+                );
+            }
+
+            const role = payload.role;
+            if (typeof role !== "string" || !(ROLES as readonly string[]).includes(role)) {
+                return apiError("That role doesn't exist.", 400, "VALIDATION");
+            }
+
+            if (target.role === "ADMIN" && role !== "ADMIN") {
+                const admins = await prisma.user.count({
+                    where: { role: "ADMIN", active: true },
+                });
+                if (admins <= 1) {
+                    return apiError(
+                        "This is the last administrator. Promote someone else first.",
+                        409,
+                        "LAST_ADMIN",
+                    );
+                }
+            }
+
+            data.role = role;
+        }
+
+        if ("active" in payload) {
+            if (!isAdmin) {
+                return apiError(
+                    "Only an administrator can activate or deactivate accounts.",
+                    403,
+                    "FORBIDDEN",
+                );
+            }
+            if (isSelf) {
+                return apiError(
+                    "You can't deactivate your own account.",
+                    403,
+                    "SELF_DEACTIVATE",
+                );
+            }
+
+            const active = payload.active === true || payload.active === "true";
+            if (!active && target.role === "ADMIN") {
+                const admins = await prisma.user.count({
+                    where: { role: "ADMIN", active: true },
+                });
+                if (admins <= 1) {
+                    return apiError(
+                        "The last administrator can't be deactivated.",
+                        409,
+                        "LAST_ADMIN",
+                    );
+                }
+            }
+
+            data.active = active;
+        }
+
+        if (Object.keys(data).length === 0) {
+            return apiError("Nothing to update.", 400, "VALIDATION");
+        }
+
+        const user = await prisma.user.update({
+            where: { id },
             data,
             select: {
                 id: true,
@@ -48,102 +199,84 @@ export async function PATCH(
                 lastName: true,
                 email: true,
                 role: true,
-                profilePic: true,
                 active: true,
-                createdAt: true,
+                bio: true,
+                profilePic: true,
                 updatedAt: true,
             },
         });
 
-        return NextResponse.json(updatedUser, { status: 200 });
-    } catch (error) {
-        console.error("Error updating user:", error);
-        return NextResponse.json(
-            {
-                error: "Failed to update user",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
-            { status: 500 },
-        );
-    }
-}
-
-export async function GET(
-    request: AuthenticatedRequest,
-    { params }: { params: Promise<{ id: string }> },
-) {
-    try {
-        const { id: userId } = await params;
-
-        const user = await prisma.user.findUnique({
-            where: { id: userId },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                role: true,
-                profilePic: true,
-                active: true,
-                createdAt: true,
-                _count: { select: { posts: { where: { published: true } } } },
-            },
-        });
-
-        if (!user) {
-            return NextResponse.json(
-                { error: "User not found", details: "The specified user does not exist" },
-                { status: 404 },
-            );
+        if (data.role) {
+            await logAudit({
+                actionById: request.user!.id,
+                actionType: "ROLE_CHANGE",
+                details: `Changed ${user.email} from ${target.role} to ${String(data.role)}`,
+                userId: id,
+                metadata: { from: target.role, to: data.role },
+            });
+        } else if ("active" in data) {
+            await logAudit({
+                actionById: request.user!.id,
+                actionType: "UPDATE",
+                details: `${data.active ? "Reactivated" : "Deactivated"} ${user.email}`,
+                userId: id,
+            });
         }
 
-        return NextResponse.json(
-            {
-                ...user,
-                createdAt: user.createdAt.toISOString(),
-            },
-            { status: 200 },
-        );
+        return NextResponse.json(user);
     } catch (error) {
-        console.error("Error fetching user:", error);
-        return NextResponse.json(
-            {
-                error: "Failed to fetch user",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
-            { status: 500 },
-        );
+        return handleApiError(error, "users.update");
     }
 }
 
-export async function DELETE(
-    request: AuthenticatedRequest,
-    { params }: { params: Promise<{ id: string }> },
-) {
+/** Admin-only deletion. Self-deletion and last-admin deletion are refused. */
+export async function DELETE(request: AuthenticatedRequest, { params }: Params) {
     try {
         const authError = await authenticateAPI(request, ["ADMIN"]);
         if (authError) return authError;
 
-        const { id: userId } = await params;
+        const { id } = await params;
 
-        if (userId === request.user!.id) {
-            return NextResponse.json(
-                { error: "You cannot delete your own account" },
-                { status: 400 },
+        if (id === request.user!.id) {
+            return apiError(
+                "You can't delete your own account while signed in.",
+                400,
+                "SELF_DELETE",
             );
         }
 
-        await purgeUser(userId);
+        const target = await prisma.user.findUnique({
+            where: { id },
+            select: { id: true, email: true, role: true, active: true },
+        });
 
-        return NextResponse.json({ message: "User deleted successfully" }, { status: 200 });
+        if (!target) return apiError("That user doesn't exist.", 404, "NOT_FOUND");
+
+        if (target.role === "ADMIN" && target.active) {
+            const admins = await prisma.user.count({
+                where: { role: "ADMIN", active: true },
+            });
+            if (admins <= 1) {
+                return apiError(
+                    "The last administrator can't be removed.",
+                    409,
+                    "LAST_ADMIN",
+                );
+            }
+        }
+
+        // FK-safe purge: the user's articles and their child rows go with them.
+        await purgeUser(id);
+
+        await logAudit({
+            actionById: request.user!.id,
+            actionType: "DELETE",
+            details: `Deleted account ${target.email}`,
+            userId: target.id,
+        });
+
+        return NextResponse.json({ ok: true });
     } catch (error) {
-        console.error("Error deleting user:", error);
-        return NextResponse.json(
-            {
-                error: "Failed to delete user",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
-            { status: 500 },
-        );
+        return handleApiError(error, "users.delete");
     }
 }

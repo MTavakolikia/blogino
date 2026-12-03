@@ -17,12 +17,20 @@ export async function purgeUser(userId: string) {
         await tx.comment.deleteMany({
             where: { OR: [{ userId }, { post: { authorId: userId } }] },
         });
+        await tx.postView.deleteMany({ where: { post: { authorId: userId } } });
         await tx.post.deleteMany({ where: { authorId: userId } });
 
         // Rows that reference the user directly.
         await tx.like.deleteMany({ where: { userId } });
         await tx.savedPost.deleteMany({ where: { userId } });
         await tx.comment.deleteMany({ where: { userId } });
+        await tx.notification.deleteMany({ where: { userId } });
+        // Views and media survive, but are no longer attributed to the person.
+        await tx.postView.updateMany({ where: { userId }, data: { userId: null } });
+        await tx.mediaAsset.updateMany({
+            where: { uploadedById: userId },
+            data: { uploadedById: null },
+        });
         await tx.auditLog.deleteMany({
             where: { OR: [{ userId }, { actionById: userId }] },
         });
