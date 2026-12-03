@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AppSidebar } from "@/components/dashboard/sidebar/app-sidebar";
 import DashboardHeader from "@/components/dashboard/shell/DashboardHeader";
 import "@/styles/globals.css";
@@ -7,6 +8,11 @@ import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getDashboardUser } from "@/utils/dashboardAuth";
+import { getSiteUrl } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
+};
 
 // Same "theme" cookie as the main site — rendered server-side so the saved
 // theme is applied before first paint, without any pre-hydration <script>.
