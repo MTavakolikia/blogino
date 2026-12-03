@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Newspaper } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+const FALLBACK_COVER = "/images/article-fallback.svg";
+
 /**
- * Cover image with a quiet editorial fallback. Missing or failing images fall
- * back to warm paper and a hairline frame rather than a decorative gradient.
+ * Cover image with a dependable editorial fallback. When an article has no
+ * image (or the remote image fails), a bundled default cover is shown instead
+ * of an empty frame.
  */
 export default function PostCover({
     src,
@@ -17,7 +19,6 @@ export default function PostCover({
     sizes,
     priority,
     className,
-    iconClassName,
 }: {
     src?: string | null;
     alt?: string;
@@ -31,23 +32,16 @@ export default function PostCover({
 
     if (!src || failed) {
         return (
-            <div
-                aria-hidden="true"
-                className={cn(
-                    "relative flex h-full w-full flex-col items-center justify-center gap-2",
-                    "border border-border/60 bg-[#F3F0E8] dark:bg-[#1E1C18]",
-                )}
-            >
-                <div
-                    className="pointer-events-none absolute inset-3 border border-border/40"
-                    aria-hidden
-                />
-                <Newspaper
-                    className={cn("relative h-9 w-9 text-primary/50", iconClassName)}
-                    strokeWidth={1.5}
+            <div className="relative h-full w-full">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                    src={FALLBACK_COVER}
+                    alt={alt || label || "Blogino article"}
+                    className={cn("h-full w-full object-cover", className)}
+                    loading={priority ? "eager" : "lazy"}
                 />
                 {label && (
-                    <span className="relative px-4 text-center text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground/80">
+                    <span className="absolute bottom-2 left-2 rounded-sm bg-background/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground shadow-sm">
                         {label}
                     </span>
                 )}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-label="Blogino article">
+  <rect width="1200" height="675" fill="#F3F0E8"/>
+  <rect x="28" y="28" width="1144" height="619" fill="none" stroke="#0E5A63" stroke-opacity="0.28" stroke-width="2"/>
+  <g stroke="#0E5A63" stroke-opacity="0.14" stroke-width="1">
+    <path d="M0 169 H1200 M0 338 H1200 M0 507 H1200"/>
+    <path d="M300 0 V675 M600 0 V675 M900 0 V675"/>
+  </g>
+  <circle cx="965" cy="185" r="150" fill="#0E5A63" opacity="0.08"/>
+  <circle cx="235" cy="520" r="185" fill="#0E5A63" opacity="0.05"/>
+  <text x="80" y="330" font-family="Georgia, 'Times New Roman', serif" font-size="220" font-weight="600" fill="#0E5A63" opacity="0.85">B</text>
+  <rect x="84" y="405" width="88" height="4" fill="#0E5A63"/>
+  <text x="80" y="470" font-family="Georgia, 'Times New Roman', serif" font-size="40" fill="#242424">Blogino</text>
+  <text x="80" y="590" font-family="Arial, sans-serif" font-size="17" letter-spacing="5" fill="#777777">AN INDEPENDENT MAGAZINE</text>
+</svg>
