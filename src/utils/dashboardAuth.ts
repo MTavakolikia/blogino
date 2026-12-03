@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/utils/prisma";
+import { isDatabaseUnavailableError } from "@/utils/db-errors";
+import { serviceUnavailable } from "@/utils/service-unavailable";
 
 type Role = "ADMIN" | "AUTHOR" | "USER";
 
@@ -31,61 +33,83 @@ function safeDecode(token: string) {
  * redirecting — callers decide what an anonymous visitor may see.
  */
 export async function getOptionalUser(): Promise<DashboardUser | null> {
-    const token = (await cookies()).get("auth_token")?.value;
+    const cookieStore = await cookies();
+    const token = cookieStore.get("auth_token")?.value;
     if (!token) return null;
 
     const decoded = safeDecode(token);
     if (!decoded) return null;
 
-    const user = await prisma.user.findUnique({
-        where: { id: decoded.id },
-        select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            role: true,
-            profilePic: true,
-            active: true,
-            createdAt: true,
-        },
-    });
+    try {
+        const user = await prisma.user.findUnique({
+            where: { id: decoded.id },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                role: true,
+                profilePic: true,
+                active: true,
+                createdAt: true,
+            },
+        });
 
-    if (!user || !user.active) return null;
-    return user;
+        if (!user || !user.active) return null;
+        return user;
+    } catch (error) {
+        // A public page must still render while the database is down.
+        if (isDatabaseUnavailableError(error)) {
+            console.error("[auth] getOptionalUser: database unavailable", error);
+            return null;
+        }
+        throw error;
+    }
 }
 
 /**
  * Server-side auth guard for dashboard pages.
- * Verifies the httpOnly `auth_token` JWT, redirects to /login when
- * missing/invalid, and to /unauthorized when the role doesn't match.
+ * Verifies the httpOnly `auth_token` JWT, redirects to /login (preserving the
+ * destination) when missing/invalid, and to /forbidden when the role doesn't
+ * match.
  */
 export async function getDashboardUser(requiredRoles?: Role[]): Promise<DashboardUser> {
-    const token = (await cookies()).get("auth_token")?.value;
+    const cookieStore = await cookies();
+    const token = cookieStore.get("auth_token")?.value;
 
-    if (!token) redirect("/login");
+    if (!token) redirect("/login?next=%2Fdashboard&reason=session");
 
     const decoded = safeDecode(token);
-    if (!decoded) redirect("/login");
+    if (!decoded) redirect("/login?next=%2Fdashboard&reason=session");
 
-    const user = await prisma.user.findUnique({
-        where: { id: decoded.id },
-        select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            role: true,
-            profilePic: true,
-            active: true,
-            createdAt: true,
-        },
-    });
+    let user;
+    try {
+        user = await prisma.user.findUnique({
+            where: { id: decoded.id },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                role: true,
+                profilePic: true,
+                active: true,
+                createdAt: true,
+            },
+        });
+    } catch (error) {
+        if (isDatabaseUnavailableError(error)) {
+            console.error("[auth] getDashboardUser: database unavailable", error);
+            // Render the 503 error page rather than a misleading login prompt.
+            serviceUnavailable();
+        }
+        throw error;
+    }
 
-    if (!user || !user.active) redirect("/login");
+    if (!user || !user.active) redirect("/login?next=%2Fdashboard&reason=session");
 
     if (requiredRoles && !requiredRoles.includes(user.role)) {
-        redirect("/unauthorized");
+        redirect("/forbidden");
     }
 
     return user;

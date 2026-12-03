@@ -96,7 +96,7 @@ export function UserDropDownButton() {
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem>
-                                <Link className="flex items-center gap-3" href={"/register hover:text-cyan-800"}>
+                                <Link className="flex items-center gap-3 transition-colors hover:text-foreground" href="/register">
                                     <UserCheck size={20} />Signup
                                 </Link>
                             </DropdownMenuItem>

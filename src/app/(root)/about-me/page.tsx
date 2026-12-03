@@ -172,7 +172,7 @@ export default async function AboutPage() {
                     </div>
                 </div>
 
-                <ProgressiveBlur position="bottom" height="25%" />
+                <ProgressiveBlur position="bottom" height="18%" />
             </div>
 
             {/* Topics marquee */}
@@ -309,8 +309,8 @@ export default async function AboutPage() {
                     description="Every article goes through the same short pipeline — draft, review, then live to the open web."
                 />
 
-                <div className="mt-8 grid items-stretch gap-6 md:grid-cols-2">
-                    <Terminal className="w-full">
+                <div className="mt-8 grid min-w-0 items-stretch gap-6 md:grid-cols-2">
+                    <Terminal className="w-full min-w-0">
                         <AnimatedSpan>
                             <span className="text-primary">$</span> write the draft in TipTap
                         </AnimatedSpan>
@@ -327,7 +327,7 @@ export default async function AboutPage() {
                         </AnimatedSpan>
                     </Terminal>
 
-                    <div className="flex flex-col justify-center gap-4 rounded-2xl border border-border/70 bg-muted/20 p-6">
+                    <div className="flex min-w-0 flex-col justify-center gap-4 rounded-2xl border border-border/70 bg-muted/20 p-6">
                         {[
                             {
                                 title: "Readable URLs",

@@ -17,10 +17,6 @@ import { AuthorCard } from "@/components/posts/AuthorCard";
 import { ReadMoreSection } from "@/components/posts/ReadMoreSection";
 import ReadMoreSkeleton from "@/components/skeletons/ReadMoreSkeleton";
 import ViewTracker from "@/components/posts/ViewTracker";
-import { BorderBeam } from "@/components/magicui/border-beam";
-import { FlickeringGrid } from "@/components/magicui/flickering-grid";
-import { TextReveal } from "@/components/magicui/text-reveal";
-import { ProgressiveBlur } from "@/components/magicui/progressive-blur";
 import {
     articleJsonLd,
     buildPostMetadata,
@@ -126,7 +122,7 @@ export default async function SinglePostPage({ params }: PostPageProps) {
     ];
 
     return (
-        <article className="relative">
+        <article>
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd[0]) }}
@@ -138,24 +134,13 @@ export default async function SinglePostPage({ params }: PostPageProps) {
 
             <ViewTracker postId={post.id} />
 
-            {/* Hero */}
-            <div className="relative overflow-hidden border-b border-border/60">
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-56 [mask-image:linear-gradient(to_top,transparent_20%,black_90%)]">
-                    <FlickeringGrid
-                        className="absolute left-0 top-0 size-full"
-                        squareSize={4}
-                        gridGap={6}
-                        color="hsl(var(--ring))"
-                        maxOpacity={0.16}
-                        flickerChance={0.05}
-                    />
-                </div>
-
-                <div className="relative mx-auto max-w-3xl px-4 py-8 md:px-6 md:py-12">
+            {/* Editorial header */}
+            <div className="border-b border-border/60">
+                <div className="mx-auto max-w-3xl px-4 py-8 md:px-6 md:py-12">
                     <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 text-sm text-muted-foreground">
                         <Link
                             href="/post"
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/70 text-foreground/70 transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-foreground/70 transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                             aria-label="Back to articles"
                         >
                             <ArrowLeft className="h-4 w-4" />
@@ -163,7 +148,7 @@ export default async function SinglePostPage({ params }: PostPageProps) {
                         {post.category && (
                             <Link
                                 href={`/post?category=${post.category.id}`}
-                                className="inline-flex h-7 items-center rounded-md border border-border bg-muted/60 px-3 text-xs font-medium text-foreground/80 transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+                                className="inline-flex h-7 items-center rounded-sm border border-border bg-muted/60 px-3 text-xs font-semibold uppercase tracking-wide text-foreground/80 transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 {post.category.name}
                             </Link>
@@ -178,8 +163,8 @@ export default async function SinglePostPage({ params }: PostPageProps) {
                         <span>{minutes} min read</span>
                     </div>
 
-                    <h1 className="text-3xl font-semibold leading-[1.1] tracking-tighter md:text-5xl">
-                        <TextReveal text={post.title} />
+                    <h1 className="font-serif text-3xl font-medium leading-[1.12] tracking-tight md:text-5xl">
+                        {post.title}
                     </h1>
 
                     <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
@@ -193,25 +178,21 @@ export default async function SinglePostPage({ params }: PostPageProps) {
                         </div>
                     </div>
                 </div>
-
-                <ProgressiveBlur position="bottom" height="28%" />
             </div>
 
             {/* Body */}
             <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-10 md:px-6 lg:grid-cols-[1fr_320px] lg:py-14">
                 <div className="min-w-0 max-w-3xl">
-                    {cover && (
-                        <div className="relative mb-8 aspect-[16/9] w-full overflow-hidden rounded-2xl border border-border/70 bg-muted">
-                            <PostCover
-                                src={cover}
-                                alt={post.title}
-                                label={post.category?.name}
-                                priority
-                                sizes="(max-width: 1024px) 100vw, 70vw"
-                                className="object-cover"
-                            />
-                        </div>
-                    )}
+                    <div className="relative mb-8 aspect-[16/10] w-full overflow-hidden rounded-lg border border-border/70 bg-muted">
+                        <PostCover
+                            src={cover}
+                            alt={post.title}
+                            label={post.category?.name}
+                            priority
+                            sizes="(max-width: 1024px) 100vw, 70vw"
+                            className="object-cover"
+                        />
+                    </div>
 
                     <div className="prose prose-base max-w-none dark:prose-invert lg:prose-lg prose-headings:font-semibold prose-headings:tracking-tight prose-p:leading-relaxed prose-strong:text-foreground prose-li:marker:text-muted-foreground">
                         <PostContent content={post.content} />
@@ -242,13 +223,8 @@ export default async function SinglePostPage({ params }: PostPageProps) {
                 {/* Desktop sidebar */}
                 <aside className="hidden lg:block">
                     <div className="sticky top-24 space-y-5">
-                        <div className="relative overflow-hidden rounded-2xl border border-border/70 bg-card p-6">
-                            <BorderBeam
-                                duration={9}
-                                borderWidth={1.25}
-                                colors={["rgba(34,211,238,0.9)", "rgba(129,140,248,0.8)"]}
-                            />
-                            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                        <div className="rounded-lg border border-border/70 bg-card p-6">
+                            <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                                 Written by
                             </h3>
                             <div className="mt-4">
@@ -260,7 +236,7 @@ export default async function SinglePostPage({ params }: PostPageProps) {
                             </div>
                         </div>
 
-                        <div className="rounded-2xl border border-border/70 bg-muted/30 p-6">
+                        <div className="rounded-lg border border-border/70 bg-muted/30 p-6">
                             <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                                 At a glance
                             </h3>

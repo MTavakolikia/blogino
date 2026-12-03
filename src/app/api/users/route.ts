@@ -1,155 +1,172 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/utils/prisma";
-import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
-import { purgeUser } from "@/utils/purgeUser";
 
-const publicUserSelect = {
+import { prisma } from "@/utils/prisma";
+import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
+import { apiError, getPagination, handleApiError, paginationMeta } from "@/utils/api-helpers";
+import { hashPassword } from "@/utils/auth";
+import { logAudit } from "@/lib/audit";
+import { PASSWORD_MIN_LENGTH } from "@/lib/validators/auth";
+
+const ROLES = ["ADMIN", "AUTHOR", "USER"] as const;
+type RoleValue = (typeof ROLES)[number];
+
+const PUBLIC_FIELDS = {
     id: true,
     firstName: true,
     lastName: true,
     email: true,
     role: true,
-    profilePic: true,
     active: true,
+    bio: true,
+    profilePic: true,
     createdAt: true,
     updatedAt: true,
 } as const;
 
+/**
+ * Admin user directory: search by name or email, filter by role and status,
+ * paginate, and include the counts an administrator actually needs.
+ */
 export async function GET(request: AuthenticatedRequest) {
     try {
         const authError = await authenticateAPI(request, ["ADMIN"]);
         if (authError) return authError;
 
-        const users = await prisma.user.findMany({
-            select: publicUserSelect,
-            orderBy: { createdAt: "desc" },
+        const { searchParams } = new URL(request.url);
+        const q = searchParams.get("q")?.trim();
+        const role = searchParams.get("role");
+        const status = searchParams.get("status");
+        const sort = searchParams.get("sort");
+        const pagination = getPagination(searchParams, { perPage: 20, maxPerPage: 100 });
+
+        const where: Record<string, unknown> = {};
+
+        if (q) {
+            where.OR = [
+                { firstName: { contains: q, mode: "insensitive" } },
+                { lastName: { contains: q, mode: "insensitive" } },
+                { email: { contains: q, mode: "insensitive" } },
+            ];
+        }
+
+        if (role && (ROLES as readonly string[]).includes(role)) {
+            where.role = role as RoleValue;
+        }
+
+        if (status === "active") where.active = true;
+        if (status === "inactive") where.active = false;
+
+        const orderBy =
+            sort === "name"
+                ? { firstName: "asc" as const }
+                : sort === "oldest"
+                    ? { createdAt: "asc" as const }
+                    : { createdAt: "desc" as const };
+
+        const [users, total] = await Promise.all([
+            prisma.user.findMany({
+                where,
+                orderBy,
+                skip: pagination.skip,
+                take: pagination.take,
+                select: {
+                    ...PUBLIC_FIELDS,
+                    _count: { select: { posts: true, comments: true } },
+                },
+            }),
+            prisma.user.count({ where }),
+        ]);
+
+        return NextResponse.json({
+            users: users.map((user) => ({
+                ...user,
+                createdAt: user.createdAt.toISOString(),
+                updatedAt: user.updatedAt.toISOString(),
+                posts: user._count.posts,
+                comments: user._count.comments,
+            })),
+            ...paginationMeta(total, pagination),
         });
-        return NextResponse.json(users, { status: 200 });
     } catch (error) {
-        console.error(error);
-        return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
+        return handleApiError(error, "users.list");
     }
 }
 
+/** Creates a user. Admin only; the password is hashed and never returned. */
 export async function POST(request: AuthenticatedRequest) {
     try {
         const authError = await authenticateAPI(request, ["ADMIN"]);
         if (authError) return authError;
 
-        const body = await request.json();
-        const { firstName, lastName, email, role, profilePic, password } = body;
+        const body = await request.json().catch(() => null);
+        if (!body) return apiError("We couldn't read that request.", 400, "VALIDATION");
 
-        if (!firstName || !lastName || !email || !password) {
-            return NextResponse.json(
-                { error: "First name, last name, email and password are required" },
-                { status: 400 },
+        const { firstName, lastName, email, password, role, bio, profilePic } = body as Record<
+            string,
+            unknown
+        >;
+
+        if (
+            typeof firstName !== "string" ||
+            typeof lastName !== "string" ||
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !firstName.trim() ||
+            !lastName.trim() ||
+            !email.trim() ||
+            !password
+        ) {
+            return apiError(
+                "First name, last name, email and a password are required.",
+                400,
+                "VALIDATION",
             );
         }
 
-        const existingUser = await prisma.user.findUnique({ where: { email } });
-
-        if (existingUser) {
-            return NextResponse.json(
-                { error: "Email already exists", code: "EMAIL_EXISTS" },
-                { status: 409 },
+        if (password.length < PASSWORD_MIN_LENGTH) {
+            return apiError(
+                `Passwords must be at least ${PASSWORD_MIN_LENGTH} characters.`,
+                400,
+                "VALIDATION",
             );
         }
 
-        const newUser = await prisma.user.create({
+        if (role && !(ROLES as readonly string[]).includes(role as string)) {
+            return apiError("That role doesn't exist.", 400, "VALIDATION");
+        }
+
+        const normalisedEmail = email.trim().toLowerCase();
+        const existing = await prisma.user.findUnique({ where: { email: normalisedEmail } });
+        if (existing) {
+            return apiError(
+                "An account with this email already exists.",
+                409,
+                "USER_EXISTS",
+            );
+        }
+
+        const user = await prisma.user.create({
             data: {
-                firstName,
-                lastName,
-                email,
-                role: role === "ADMIN" || role === "AUTHOR" ? role : "USER",
-                profilePic: profilePic || null,
-                password: await bcryptHash(password),
+                firstName: firstName.trim(),
+                lastName: lastName.trim(),
+                email: normalisedEmail,
+                password: await hashPassword(password),
+                role: (role as RoleValue) ?? "USER",
+                bio: typeof bio === "string" ? bio.trim() || null : null,
+                profilePic: typeof profilePic === "string" ? profilePic || null : null,
             },
-            select: publicUserSelect,
+            select: PUBLIC_FIELDS,
         });
-        return NextResponse.json(newUser, { status: 201 });
-    } catch (error) {
-        console.error("Error creating user:", error);
-        return NextResponse.json({ error: "Failed to create user" }, { status: 500 });
-    }
-}
 
-export async function PATCH(request: AuthenticatedRequest) {
-    try {
-        const authError = await authenticateAPI(request);
-        if (authError) return authError;
-
-        const { id, firstName, lastName, email, role, profilePic, active } =
-            await request.json();
-
-        if (!id) {
-            return NextResponse.json({ error: "User ID is required" }, { status: 400 });
-        }
-
-        const isAdmin = request.user!.role === "ADMIN";
-        const isSelf = request.user!.id === id;
-
-        if (!isAdmin && !isSelf) {
-            return NextResponse.json(
-                { error: "You can only update your own profile" },
-                { status: 403 },
-            );
-        }
-
-        const data: Record<string, unknown> = {};
-        if (firstName !== undefined) data.firstName = firstName;
-        if (lastName !== undefined) data.lastName = lastName;
-        if (email !== undefined) data.email = email;
-        if (profilePic !== undefined) data.profilePic = profilePic;
-
-        // Sensitive fields are admin-only.
-        if (isAdmin) {
-            if (role !== undefined) {
-                if (!["ADMIN", "AUTHOR", "USER"].includes(role)) {
-                    return NextResponse.json({ error: "Invalid role" }, { status: 400 });
-                }
-                data.role = role;
-            }
-            if (active !== undefined) data.active = active;
-        }
-
-        const updatedUser = await prisma.user.update({
-            where: { id },
-            data,
-            select: publicUserSelect,
+        await logAudit({
+            actionById: request.user!.id,
+            actionType: "CREATE",
+            details: `Created ${user.role.toLowerCase()} account for ${user.email}`,
+            userId: user.id,
         });
-        return NextResponse.json(updatedUser, { status: 200 });
+
+        return NextResponse.json(user, { status: 201 });
     } catch (error) {
-        console.error(error);
-        return NextResponse.json({ error: "Failed to update user" }, { status: 500 });
+        return handleApiError(error, "users.create");
     }
-}
-
-export async function DELETE(request: AuthenticatedRequest) {
-    try {
-        const authError = await authenticateAPI(request, ["ADMIN"]);
-        if (authError) return authError;
-
-        const { id } = await request.json();
-
-        if (!id) {
-            return NextResponse.json({ error: "User ID is required" }, { status: 400 });
-        }
-        if (id === request.user!.id) {
-            return NextResponse.json(
-                { error: "You cannot delete your own account here" },
-                { status: 400 },
-            );
-        }
-
-        await purgeUser(id);
-        return NextResponse.json({ message: "User deleted successfully" }, { status: 200 });
-    } catch (error) {
-        console.error(error);
-        return NextResponse.json({ error: "Failed to delete user" }, { status: 500 });
-    }
-}
-
-async function bcryptHash(password: string) {
-    const bcrypt = await import("bcryptjs");
-    return bcrypt.hash(password, 10);
 }

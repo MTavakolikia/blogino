@@ -1,30 +1,38 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+
 import { prisma } from "@/utils/prisma";
 import { hashPassword } from "@/utils/auth";
+import { isDatabaseUnavailableError } from "@/utils/db-errors";
+import { registerInputSchema } from "@/lib/validators/auth";
 
 export async function POST(request: Request) {
     try {
-        const { firstName, lastName, email, password } = await request.json();
+        const body = await request.json().catch(() => null);
+        const parsed = registerInputSchema.safeParse(body);
 
-        if (!firstName || !lastName || !email || !password) {
+        if (!parsed.success) {
             return NextResponse.json(
                 {
-                    error: "Missing required fields",
-                    details: "First name, last name, email, and password are required",
+                    error: "Please check the details you entered.",
+                    code: "VALIDATION",
+                    fields: z.flattenError(parsed.error).fieldErrors,
                 },
-                { status: 400 }
+                { status: 400 },
             );
         }
 
-        const existingUser = await prisma.user.findUnique({ where: { email } });
+        const { firstName, lastName, password } = parsed.data;
+        const email = parsed.data.email.trim().toLowerCase();
 
+        const existingUser = await prisma.user.findUnique({ where: { email } });
         if (existingUser) {
             return NextResponse.json(
                 {
-                    error: "User already exists",
-                    details: "A user with this email already exists",
+                    error: "An account with this email already exists.",
+                    code: "USER_EXISTS",
                 },
-                { status: 409 }
+                { status: 409 },
             );
         }
 
@@ -32,25 +40,32 @@ export async function POST(request: Request) {
 
         const user = await prisma.user.create({
             data: {
-                firstName,
-                lastName,
+                firstName: firstName.trim(),
+                lastName: lastName.trim(),
                 email,
                 password: hashedPassword,
                 role: "AUTHOR",
             },
         });
 
-        const { password: _, ...userWithoutPassword } = user;
-
-        return NextResponse.json(userWithoutPassword, { status: 201 });
+        const { password: _password, resetToken: _resetToken, ...publicUser } = user;
+        return NextResponse.json(publicUser, { status: 201 });
     } catch (error) {
-        console.error("Error during registration:", error);
+        console.error("[auth/register] failed", error);
+
+        if (isDatabaseUnavailableError(error)) {
+            return NextResponse.json(
+                {
+                    error: "Blogino is temporarily unavailable.",
+                    code: "SERVICE_UNAVAILABLE",
+                },
+                { status: 503 },
+            );
+        }
+
         return NextResponse.json(
-            {
-                error: "Failed to register user",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
-            { status: 500 }
+            { error: "We couldn't create that account.", code: "SERVER_ERROR" },
+            { status: 500 },
         );
     }
 }

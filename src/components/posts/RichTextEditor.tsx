@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Button } from "@/components/ui/button";
@@ -116,6 +117,13 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
       },
     },
   });
+
+  // External value changes (JSON import, reset, draft switching) must update
+  // the editor too. Skip the no-op case so typing never re-sets the document.
+  useEffect(() => {
+    if (!editor || editor.getHTML() === value) return;
+    editor.commands.setContent(value, { emitUpdate: false });
+  }, [editor, value]);
 
   return (
     <div className="border rounded-md">

@@ -10,14 +10,17 @@ import {
     ArrowLeft,
     CheckCircle2,
     ExternalLink,
+    FileJson,
     ImagePlus,
     Loader2,
     PenLine,
     Save,
     Sparkles,
+    Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import MediaPicker from "@/components/dashboard/media/MediaPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +40,7 @@ import {
 import RichTextEditor from "@/components/posts/RichTextEditor";
 import { postPath } from "@/lib/seo";
 import Link from "next/link";
+import { parsePostImport, samplePost } from "@/lib/post-import";
 
 const postSchema = z.object({
     title: z.string().min(3, "Title must be at least 3 characters").max(120, "Keep the title under 120 characters"),
@@ -74,6 +78,8 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
     const [categories, setCategories] = React.useState<Category[]>([]);
     const [fetchingCategories, setFetchingCategories] = React.useState(true);
     const [saving, setSaving] = React.useState<"draft" | "publish" | null>(null);
+    const [importing, setImporting] = React.useState(false);
+    const jsonFileInput = React.useRef<HTMLInputElement>(null);
 
     const form = useForm<PostFormValues>({
         resolver: zodResolver(postSchema),
@@ -153,6 +159,60 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
         }
     };
 
+    const downloadSample = () => {
+        const json = JSON.stringify(samplePost(categories[0]?.id ?? ""), null, 2);
+        const url = URL.createObjectURL(
+            new Blob([json], { type: "application/json" }),
+        );
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "blogino-post-sample.json";
+        link.click();
+        URL.revokeObjectURL(url);
+        toast.success("Sample JSON downloaded");
+    };
+
+    const importJson = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        setImporting(true);
+        try {
+            const result = parsePostImport(await file.text());
+            if (!result.ok) {
+                toast.error(result.error);
+                return;
+            }
+
+            const imported = result.post;
+            const categoryExists = categories.some(
+                (category) => category.id === imported.categoryId,
+            );
+
+            form.reset({
+                title: imported.title,
+                content: imported.content,
+                categoryId: categoryExists ? imported.categoryId : "",
+                image: imported.image,
+                slug: imported.slug,
+                excerpt: imported.excerpt,
+                metaTitle: imported.metaTitle,
+                metaDescription: imported.metaDescription,
+            });
+
+            toast.success(
+                categoryExists
+                    ? "Article fields filled from JSON"
+                    : "Fields filled — choose a category before saving",
+            );
+        } catch {
+            toast.error("We couldn’t read that file.");
+        } finally {
+            setImporting(false);
+            event.target.value = "";
+        }
+    };
+
     const save = async (published: boolean) => {
         setSaving(published ? "publish" : "draft");
         try {
@@ -182,9 +242,13 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
                     content: values.content,
                     categoryId: values.categoryId || null,
                     images,
-                    published,
                     ...seoPayload,
                 });
+                // Publication state is changed only through the workflow API,
+                // which records approvals and notifies the author.
+                if (published && !post.published) {
+                    await axios.patch(`/api/posts/${post.id}`, { action: "publish" });
+                }
                 toast.success(
                     published ? "Post saved and published" : "Draft saved",
                 );
@@ -231,6 +295,42 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
                             ? "This post is currently live on the blog."
                             : "This post is a draft and not visible yet."}
                 </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-y border-border py-3">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={downloadSample}
+                >
+                    <FileJson className="h-4 w-4" />
+                    Download sample JSON
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={importing}
+                    onClick={() => jsonFileInput.current?.click()}
+                >
+                    {importing ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                        <Upload className="h-4 w-4" />
+                    )}
+                    Upload JSON
+                </Button>
+                <input
+                    ref={jsonFileInput}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={importJson}
+                />
+                <span className="text-xs text-muted-foreground">
+                    Sample shows the exact field names and HTML content format.
+                </span>
             </div>
 
             <form
@@ -297,6 +397,13 @@ export default function PostForm({ mode, post }: { mode: "create" | "edit"; post
                                 {form.formState.errors.image.message}
                             </p>
                         )}
+                        <div className="pt-1">
+                            <MediaPicker
+                                onSelect={(url) =>
+                                    form.setValue("image", url, { shouldDirty: true })
+                                }
+                            />
+                        </div>
                     </div>
                 </div>
 

@@ -49,7 +49,7 @@ const WordRotate = ({
                         animate={{ y: "0%", opacity: 1 }}
                         exit={{ y: "-110%", opacity: 0 }}
                         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                        className="inline-block whitespace-nowrap bg-gradient-to-r from-primary to-indigo-500 bg-clip-text text-transparent"
+                        className="inline-block whitespace-nowrap bg-gradient-to-r from-primary to-primary/65 bg-clip-text text-transparent"
                     >
                         {current}
                     </motion.span>

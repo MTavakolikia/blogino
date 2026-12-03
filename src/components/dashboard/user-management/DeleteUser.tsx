@@ -57,7 +57,7 @@ function DeleteUser({ user }: UserActionsProps) {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        This action cannot be undone. This will permanently delete <span className="font-bold text-cyan-600"> {user.firstName} {user.lastName} </span>
+                        This action cannot be undone. This will permanently delete <span className="font-semibold text-foreground"> {user.firstName} {user.lastName} </span>
                         account and remove their data from our servers.
                     </AlertDialogDescription>
                 </AlertDialogHeader>

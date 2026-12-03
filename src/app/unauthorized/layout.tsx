@@ -1,19 +1,16 @@
-import "@/styles/globals.css";
+import type { Metadata } from "next";
 
+import { ErrorDocument } from "@/components/errors/ErrorDocument";
 
-export const metadata = {
-  title: '403 | Unauthorized',
-  description: 'You don\'t have permission to access this page.',
-}
+export const metadata: Metadata = {
+    title: "Sign in required",
+    description: "Sign in to continue to this part of Blogino.",
+};
 
-export default function RootLayout({
-  children,
+export default function UnauthorizedLayout({
+    children,
 }: {
-  children: React.ReactNode
+    children: React.ReactNode;
 }) {
-  return (
-    <html lang="en">
-      <body>{children}</body>
-    </html>
-  )
+    return <ErrorDocument>{children}</ErrorDocument>;
 }

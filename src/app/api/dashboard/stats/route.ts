@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
 
-export async function GET() {
+export async function GET(request: AuthenticatedRequest) {
     try {
+        const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
+        if (authError) return authError;
+
         const totalPosts = await prisma.post.count();
         const publishedPosts = await prisma.post.count({ where: { published: true } });
         const totalCategories = await prisma.category.count();

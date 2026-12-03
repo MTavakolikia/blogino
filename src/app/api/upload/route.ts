@@ -1,45 +1,17 @@
 import { NextResponse } from "next/server";
-import { put } from "@vercel/blob";
-import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
 
-const MAX_FILE_SIZE = 4 * 1024 * 1024; // Vercel's request body limit is 4.5 MB.
-const ALLOWED_IMAGE_TYPES = new Set([
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "image/avif",
-]);
+import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
+import { handleApiError } from "@/utils/api-helpers";
+import { MediaError, storeImage } from "@/lib/media";
 
-function safeFileName(name: string) {
-    const cleaned = name
-        .replace(/[^a-zA-Z0-9._-]/g, "-")
-        .replace(/-+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(-120);
-
-    return cleaned || "image";
-}
-
+/**
+ * Uploads an image through the storage abstraction. Every successful upload
+ * records a MediaAsset row, so the media library lists exactly what exists.
+ */
 export async function POST(request: AuthenticatedRequest) {
     try {
-        const authError = await authenticateAPI(request);
+        const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
-
-        // Vercel Blob can authenticate with either the read/write token or, on
-        // Vercel, the project's OIDC token combined with the store id.
-        const hasBlobCredentials =
-            Boolean(process.env.BLOB_READ_WRITE_TOKEN) ||
-            Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN);
-
-        if (!hasBlobCredentials) {
-            return NextResponse.json(
-                {
-                    error: "File storage is not configured. Set BLOB_READ_WRITE_TOKEN to enable uploads.",
-                },
-                { status: 500 },
-            );
-        }
 
         const formData = await request.formData();
         const file = formData.get("file");
@@ -47,20 +19,6 @@ export async function POST(request: AuthenticatedRequest) {
 
         if (!(file instanceof File)) {
             return NextResponse.json({ error: "No file was provided" }, { status: 400 });
-        }
-
-        if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-            return NextResponse.json(
-                { error: "Only JPEG, PNG, WebP, GIF or AVIF images are allowed" },
-                { status: 400 },
-            );
-        }
-
-        if (file.size > MAX_FILE_SIZE) {
-            return NextResponse.json(
-                { error: "The image must be 4 MB or smaller" },
-                { status: 413 },
-            );
         }
 
         const userId =
@@ -75,19 +33,22 @@ export async function POST(request: AuthenticatedRequest) {
             );
         }
 
-        const blob = await put(
-            `profiles/${userId}/${Date.now()}-${safeFileName(file.name)}`,
-            file,
-            {
-                access: "public",
-                addRandomSuffix: true,
-                contentType: file.type,
-            },
-        );
+        const stored = await storeImage(file, {
+            folder: "profiles",
+            uploadedById: request.user!.id,
+        });
 
-        return NextResponse.json({ url: blob.url });
+        return NextResponse.json({
+            url: stored.url,
+            pathname: stored.pathname,
+            provider: stored.provider,
+            assetId: stored.assetId,
+        });
     } catch (error) {
-        console.error("Error uploading image:", error);
-        return NextResponse.json({ error: "Failed to upload image" }, { status: 500 });
+        if (error instanceof MediaError) {
+            const status = error.code === "TOO_LARGE" ? 413 : 400;
+            return NextResponse.json({ error: error.message }, { status });
+        }
+        return handleApiError(error, "media.upload");
     }
 }
