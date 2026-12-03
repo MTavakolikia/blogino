@@ -6,7 +6,6 @@ import PostsPageClient from "@/components/posts/PostsPageClient";
 import type { CategoryOption } from "@/components/posts/CategoryFilter";
 import { normalizePage, toPostCard, totalPages } from "@/utils/posts";
 import { postPath } from "@/lib/seo";
-import { FlickeringGrid } from "@/components/magicui/flickering-grid";
 
 export const dynamic = "force-dynamic";
 
@@ -115,27 +114,18 @@ export default async function PostPage({
     return (
         <div className="relative">
             <div className="border-b border-border/60">
-                <div className="relative mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-12">
-                    <div className="pointer-events-none absolute inset-0 -top-8 h-40 [mask-image:linear-gradient(to_top,transparent_20%,black_90%)]">
-                        <FlickeringGrid
-                            className="absolute left-0 top-0 size-full"
-                            squareSize={4}
-                            gridGap={6}
-                            color="var(--ring)"
-                            maxOpacity={0.12}
-                            flickerChance={0.05}
-                        />
-                    </div>
-                    <div className="relative">
-                        <h1 className="text-3xl font-semibold tracking-tighter md:text-4xl">
-                            {activeName ?? "All articles"}
-                        </h1>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                            {activeName
-                                ? `Everything tagged ${activeName}.`
-                                : "Browse the full archive of articles."}
-                        </p>
-                    </div>
+                <div className="mx-auto max-w-7xl px-4 py-8 md:px-6 md:py-12">
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+                        The archive
+                    </p>
+                    <h1 className="mt-3 font-serif text-3xl font-medium tracking-tight md:text-4xl">
+                        {activeName ?? "All articles"}
+                    </h1>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        {activeName
+                            ? `Everything tagged ${activeName}.`
+                            : "Browse the full archive of articles."}
+                    </p>
                 </div>
             </div>
 
