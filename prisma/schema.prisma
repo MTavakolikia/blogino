@@ -22,6 +22,14 @@ enum ActionType {
   ROLE_CHANGE
 }
 
+enum NotificationType {
+  COMMENT_REPLY
+  ARTICLE_APPROVED
+  ARTICLE_CHANGES_REQUESTED
+  ARTICLE_PUBLISHED
+  SYSTEM
+}
+
 model SavedPost {
   id        String   @id @default(cuid())
   userId    String
@@ -44,6 +52,7 @@ model User {
   password        String  
   role            Role      @default(AUTHOR)   
   active          Boolean   @default(true)
+  bio             String?
   createdAt       DateTime  @default(now()) 
   updatedAt       DateTime  @updatedAt     
   profilePic      String? 
@@ -54,7 +63,10 @@ model User {
   resetTokenExpiry DateTime?
   auditLogs       AuditLog[] @relation("UserAuditLogs")
   actionLogs      AuditLog[] @relation("ActionBy")
-   savedPosts SavedPost[]
+  savedPosts      SavedPost[]
+  notifications   Notification[]
+  mediaAssets     MediaAsset[]
+  postViews       PostView[]
 }
 
 
@@ -73,6 +85,8 @@ model AuditLog {
 model Category {
   id        String   @id @default(cuid())
   name      String   @unique
+  slug      String?  @unique
+  description String?
   posts     Post[]  
   createdAt DateTime @default(now()) 
   updatedAt DateTime @updatedAt
@@ -99,8 +113,17 @@ model Post {
   updatedAt   DateTime  @updatedAt
   approvedById String? 
   approvedAt   DateTime? 
+  /// Set when an author submits the draft for editorial review.
+  reviewRequestedAt DateTime?
+  /// Editor feedback when changes are requested.
+  reviewNote  String?
   savedBy SavedPost[]
   viewLog PostView[]
+
+  @@index([published, createdAt])
+  @@index([authorId])
+  @@index([categoryId])
+  @@index([reviewRequestedAt])
 }
 
 model NewsletterSubscriber {
@@ -113,9 +136,63 @@ model PostView {
   id        String   @id @default(cuid())
   postId    String
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  /// Optional: set when a signed-in reader opens the article, which is what
+  /// powers the personal reading history. Anonymous views stay null.
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
 
   @@index([postId, createdAt])
+  @@index([userId, createdAt])
+}
+
+/// Real, persisted notifications. Nothing in the UI invents an entry: rows are
+/// only created as a side effect of an actual event (reply, review decision,
+/// publication, administrative announcement).
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String?
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+/// An uploaded image. Rows are created by the upload endpoint itself, so the
+/// media library lists exactly the files the application has stored.
+model MediaAsset {
+  id           String   @id @default(cuid())
+  url          String
+  /// Storage key / relative path, used to delete the underlying file.
+  pathname     String?
+  name         String
+  mimeType     String
+  size         Int
+  width        Int?
+  height       Int?
+  /// "local" or "blob" — the storage driver that wrote the file.
+  provider     String   @default("local")
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([uploadedById])
+}
+
+/// Typed key/value site settings. Only keys the application actually reads are
+/// written here — see src/lib/settings.ts.
+model SiteSetting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
 }
 
 
