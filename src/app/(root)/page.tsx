@@ -104,7 +104,7 @@ export default async function Home() {
 
                     <h1 className="max-w-3xl text-4xl font-semibold leading-[1.05] tracking-tighter md:text-6xl">
                         <TextReveal text="Read the ideas that" />{" "}
-                        <span className="bg-gradient-to-r from-primary to-indigo-500 bg-clip-text text-transparent">
+                        <span className="bg-gradient-to-r from-primary to-primary/65 bg-clip-text text-transparent">
                             <TextReveal text="shape the web." delay={0.4} />
                         </span>
                     </h1>
@@ -150,7 +150,7 @@ export default async function Home() {
                     </div>
                 </div>
 
-                <ProgressiveBlur position="bottom" height="28%" />
+                <ProgressiveBlur position="bottom" height="21%" />
             </div>
 
             {/* Latest posts */}
