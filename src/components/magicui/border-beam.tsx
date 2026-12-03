@@ -26,7 +26,7 @@ export function BorderBeam({
     duration = 10,
     delay = 0,
     borderWidth = 1.5,
-    colors = ["rgba(166, 75, 42, 0.45)", "rgba(166, 75, 42, 0.08)"],
+    colors = ["rgba(14, 90, 99, 0.45)", "rgba(14, 90, 99, 0.08)"],
 }: BorderBeamProps) {
     const ref = useRef<HTMLDivElement>(null);
     const isInView = useInView(ref, { once: true, margin: "-120px" });

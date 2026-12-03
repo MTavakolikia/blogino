@@ -16,9 +16,9 @@
   by the ThemeProvider, so first paint is always right.
 
   Palette: warm ivory paper, deep charcoal ink, hairline warm-grey rules and
-  a single muted terracotta accent. Dark is warm charcoal (never pure black)
-  with warm off-white ink and the same terracotta, brightened for contrast.
-  Both themes are designed — not inverted — and tuned for long reading.
+  a single deep ocean accent. Dark is warm charcoal (never pure black) with
+  warm off-white ink and a brightened sea-glass accent. Both themes are
+  designed — not inverted — and tuned for long reading.
 */
 
 @custom-variant dark {
@@ -39,16 +39,16 @@
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 14%;
 
-    /* Accent — muted terracotta (5.5:1 on paper, AA for body text) */
-    --primary: 16 60% 41%; /* #A64B2A */
-    --primary-foreground: 45 40% 98%;
+    /* Accent — deep ocean teal (7.5:1 on paper, AA for body text) */
+    --primary: 186 75% 22%; /* #0E5A63 */
+    --primary-foreground: 173 53% 97%; /* #F2FBFA — 7.5:1 on primary */
 
-    --secondary: 42 24% 93%;
-    --secondary-foreground: 0 0% 18%;
+    --secondary: 184 24% 93%;
+    --secondary-foreground: 186 40% 20%;
     --muted: 42 24% 94%;
     --muted-foreground: 36 6% 42%; /* warm grey secondary text */
-    --accent: 40 28% 92%;
-    --accent-foreground: 0 0% 18%;
+    --accent: 180 30% 92%;
+    --accent-foreground: 186 45% 20%;
 
     --destructive: 2 62% 40%;
     --destructive-foreground: 0 0% 99%;
@@ -60,25 +60,25 @@
     /* Hairline rules */
     --border: 45 18% 89%; /* #EAE8E2 */
     --input: 45 16% 84%;
-    --ring: 16 60% 41%;
+    --ring: 186 75% 22%;
 
     /* Editorial radius: restrained, not pill-shaped */
     --radius: 0.375rem;
 
-    --chart-1: 16 60% 45%;
+    --chart-1: 186 70% 32%;
     --chart-2: 152 30% 34%;
     --chart-3: 32 55% 46%;
-    --chart-4: 212 32% 42%;
+    --chart-4: 200 42% 40%;
     --chart-5: 340 26% 46%;
 
     --sidebar-background: 45 26% 95.5%;
     --sidebar-foreground: 0 0% 20%;
-    --sidebar-primary: 16 60% 41%;
-    --sidebar-primary-foreground: 45 40% 98%;
-    --sidebar-accent: 42 24% 91%;
-    --sidebar-accent-foreground: 0 0% 18%;
+    --sidebar-primary: 186 75% 22%;
+    --sidebar-primary-foreground: 173 53% 97%;
+    --sidebar-accent: 180 24% 91%;
+    --sidebar-accent-foreground: 186 40% 20%;
     --sidebar-border: 45 18% 88%;
-    --sidebar-ring: 16 60% 41%;
+    --sidebar-ring: 186 75% 22%;
 
     --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
   }
@@ -94,16 +94,16 @@
     --popover: 30 10% 12%;
     --popover-foreground: 40 22% 91%;
 
-    /* Same brand accent, brightened for dark surfaces */
-    --primary: 18 62% 62%;
-    --primary-foreground: 30 20% 9%;
+    /* The same ocean accent, brightened to sea glass on dark surfaces */
+    --primary: 178 53% 66%; /* #79D6D3 — 10.5:1 on dark paper */
+    --primary-foreground: 180 27% 8%; /* #0F1A1A — 10.5:1 on primary */
 
-    --secondary: 30 8% 16%;
-    --secondary-foreground: 40 18% 88%;
+    --secondary: 186 12% 16%;
+    --secondary-foreground: 178 18% 88%;
     --muted: 30 8% 16%;
     --muted-foreground: 38 8% 63%;
-    --accent: 30 8% 17%;
-    --accent-foreground: 40 18% 90%;
+    --accent: 186 14% 17%;
+    --accent-foreground: 178 20% 90%;
 
     --destructive: 2 58% 58%;
     --destructive-foreground: 30 20% 9%;
@@ -114,22 +114,22 @@
 
     --border: 30 8% 19%;
     --input: 30 8% 22%;
-    --ring: 18 62% 62%;
+    --ring: 178 53% 66%;
 
-    --chart-1: 18 62% 62%;
+    --chart-1: 178 53% 66%;
     --chart-2: 152 32% 52%;
     --chart-3: 34 62% 58%;
-    --chart-4: 210 40% 62%;
+    --chart-4: 195 45% 65%;
     --chart-5: 340 32% 62%;
 
     --sidebar-background: 30 11% 9.5%;
     --sidebar-foreground: 40 18% 86%;
-    --sidebar-primary: 18 62% 62%;
-    --sidebar-primary-foreground: 30 20% 9%;
-    --sidebar-accent: 30 8% 16%;
-    --sidebar-accent-foreground: 40 18% 88%;
+    --sidebar-primary: 178 53% 66%;
+    --sidebar-primary-foreground: 180 27% 8%;
+    --sidebar-accent: 186 12% 16%;
+    --sidebar-accent-foreground: 178 18% 88%;
     --sidebar-border: 30 8% 17%;
-    --sidebar-ring: 18 62% 62%;
+    --sidebar-ring: 178 53% 66%;
   }
 }
 
