@@ -53,28 +53,22 @@ export default function PostCard({
 
     return (
         <motion.article
-            initial={{ opacity: 0, y: 24 }}
+            initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-40px" }}
             transition={{
-                duration: 0.5,
-                delay: (index % 3) * 0.07,
+                duration: 0.45,
+                delay: (index % 3) * 0.06,
                 ease: [0.22, 1, 0.36, 1],
             }}
             className={cn(
-                "group/card relative flex h-full flex-col overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm",
+                "group/card relative flex h-full flex-col overflow-hidden rounded-lg border border-border/70 bg-card",
                 "transition-[transform,box-shadow,border-color] duration-300 ease-out",
-                "hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10",
+                "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5",
                 featured && "sm:col-span-2",
                 className,
             )}
         >
-            {/* soft accent glow on hover */}
-            <div
-                aria-hidden
-                className="pointer-events-none absolute -inset-px z-10 rounded-3xl bg-gradient-to-br from-primary/10 via-transparent to-chart-2/10 opacity-0 transition-opacity duration-500 group-hover/card:opacity-100"
-            />
-
             <div
                 className={cn(
                     "relative flex h-full",
@@ -102,16 +96,15 @@ export default function PostCard({
                                 ? "(max-width: 768px) 100vw, 50vw"
                                 : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         }
-                        className="object-cover transition-transform duration-700 ease-out group-hover/card:scale-[1.04]"
+                        className="object-cover transition-transform duration-700 ease-out group-hover/card:scale-[1.03]"
                     />
 
                     {/* readability scrim */}
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/0 opacity-70 transition-opacity duration-500 group-hover/card:opacity-100" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-black/0 to-black/0" />
 
                     <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
                         {post.category ? (
-                            <span className="inline-flex max-w-[65%] items-center gap-1.5 rounded-full bg-background/90 px-2.5 py-1 text-[11px] font-semibold text-foreground shadow-sm ring-1 ring-black/5 backdrop-blur-md">
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                            <span className="inline-flex max-w-[65%] items-center gap-1.5 rounded-sm bg-background/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground shadow-sm">
                                 <span className="truncate">
                                     {post.category.name}
                                 </span>
@@ -120,14 +113,14 @@ export default function PostCard({
                             <span />
                         )}
 
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/45 px-2 py-1 text-[11px] font-medium text-white ring-1 ring-white/15 backdrop-blur-md">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-black/45 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
                             <Clock className="h-3 w-3" />
                             {minutes} min
                         </span>
                     </div>
 
                     {featured && (
-                        <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground shadow-lg shadow-primary/25">
+                        <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-sm bg-primary px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-primary-foreground">
                             Latest
                         </span>
                     )}
@@ -137,12 +130,12 @@ export default function PostCard({
                 <div
                     className={cn(
                         "relative flex flex-1 flex-col gap-3 p-5",
-                        featured && "md:justify-center md:p-7",
+                        featured && "md:justify-center md:p-8",
                     )}
                 >
                     <h3
                         className={cn(
-                            "line-clamp-2 font-semibold leading-snug tracking-tight text-foreground",
+                            "line-clamp-2 font-serif font-medium leading-snug tracking-tight text-foreground",
                             featured ? "text-xl md:text-2xl" : "text-lg",
                         )}
                     >
@@ -167,7 +160,7 @@ export default function PostCard({
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                             <span
                                 aria-hidden
-                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary ring-1 ring-primary/15"
+                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
                             >
                                 {initials(
                                     post.author?.firstName,

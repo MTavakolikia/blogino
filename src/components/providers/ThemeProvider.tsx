@@ -12,7 +12,7 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = React.createContext<ThemeContextValue>({
-    theme: "system",
+    theme: "light",
     resolvedTheme: "light",
     setTheme: () => {},
 });
@@ -29,50 +29,52 @@ function getSystemTheme(): ResolvedTheme {
 }
 
 /**
- * "system" leaves <html> unclassed so the CSS
- * (@media prefers-color-scheme) decides; light/dark force a class.
+ * Light is Blogino's default experience: <html> without a class renders
+ * light, so the provider always resolves the choice to an explicit class
+ * ("system" is resolved through the OS media query).
  */
-function applyThemeClass(theme: Theme) {
+function applyThemeClass(resolved: ResolvedTheme) {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
     root.classList.remove("light", "dark");
-    if (theme === "light") root.classList.add("light");
-    else if (theme === "dark") root.classList.add("dark");
+    root.classList.add(resolved);
 }
 
-function persistTheme(theme: Theme) {
+function persistTheme(resolved: ResolvedTheme) {
     if (typeof document === "undefined") return;
     try {
-        if (theme === "system") {
-            document.cookie = `${COOKIE_KEY}=; max-age=0; path=/`;
-        } else {
-            document.cookie = `${COOKIE_KEY}=${theme}; max-age=${COOKIE_MAX_AGE}; path=/`;
-        }
+        // The cookie stores the *resolved* theme so the server can render the
+        // right class on <html> before first paint, whatever the user chose.
+        document.cookie = `${COOKIE_KEY}=${resolved}; max-age=${COOKIE_MAX_AGE}; path=/`;
     } catch {
         // cookie unavailable (edge tracking protection) — localStorage still works
     }
 }
 
 function readStoredTheme(): Theme {
-    if (typeof window === "undefined") return "system";
+    if (typeof window === "undefined") return "light";
     try {
         const stored = window.localStorage.getItem(STORAGE_KEY);
-        return stored === "light" || stored === "dark" || stored === "system"
-            ? stored
-            : "system";
+        if (stored === "light" || stored === "dark" || stored === "system") {
+            return stored;
+        }
+        // No localStorage choice — fall back to the server-rendered cookie so
+        // a cleared storage doesn't silently flip the theme.
+        const match = document.cookie.match(/(?:^|;\s*)theme=(light|dark)\b/);
+        return match ? (match[1] as ResolvedTheme) : "light";
     } catch {
-        return "system";
+        return "light";
     }
 }
 
 /**
  * Theme provider without any <script> tag (React 19 warns about scripts
  * rendered by components). The initial class on <html> is rendered by the
- * server from the "theme" cookie, and system preference is handled purely
- * in CSS — so there is no flash of the wrong theme either.
+ * server from the "theme" cookie, and the provider keeps it in sync —
+ * so there is no flash of the wrong theme either.
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-    const [theme, setThemeState] = React.useState<Theme>("system");
+    const [theme, setThemeState] = React.useState<Theme>("light");
     const [resolvedTheme, setResolvedTheme] =
         React.useState<ResolvedTheme>("light");
     const themeRef = React.useRef<Theme>(theme);
@@ -81,13 +83,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     React.useEffect(() => {
         const stored = readStoredTheme();
         setThemeState(stored);
-        applyThemeClass(stored);
-        setResolvedTheme(stored === "system" ? getSystemTheme() : stored);
+        const resolved = stored === "system" ? getSystemTheme() : stored;
+        applyThemeClass(resolved);
+        setResolvedTheme(resolved);
+        if (stored === "system") persistTheme(resolved);
 
         const media = window.matchMedia("(prefers-color-scheme: dark)");
         const onChange = (event: MediaQueryListEvent) => {
             if (themeRef.current !== "system") return;
-            setResolvedTheme(event.matches ? "dark" : "light");
+            const next = event.matches ? "dark" : "light";
+            setResolvedTheme(next);
+            applyThemeClass(next);
+            persistTheme(next);
         };
         media.addEventListener("change", onChange);
         return () => media.removeEventListener("change", onChange);
@@ -100,9 +107,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         } catch {
             // storage unavailable (private mode) — theme still applies for the session
         }
-        persistTheme(next);
-        applyThemeClass(next);
-        setResolvedTheme(next === "system" ? getSystemTheme() : next);
+        const resolved = next === "system" ? getSystemTheme() : next;
+        persistTheme(resolved);
+        applyThemeClass(resolved);
+        setResolvedTheme(resolved);
     }, []);
 
     const value = React.useMemo(
