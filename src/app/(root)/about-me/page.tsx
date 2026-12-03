@@ -172,7 +172,7 @@ export default async function AboutPage() {
                     </div>
                 </div>
 
-                <ProgressiveBlur position="bottom" height="25%" />
+                <ProgressiveBlur position="bottom" height="18%" />
             </div>
 
             {/* Topics marquee */}

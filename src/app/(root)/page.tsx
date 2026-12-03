@@ -150,7 +150,7 @@ export default async function Home() {
                     </div>
                 </div>
 
-                <ProgressiveBlur position="bottom" height="21%" />
+                <ProgressiveBlur position="bottom" height="18%" />
             </div>
 
             {/* Latest posts */}
