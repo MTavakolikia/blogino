@@ -1,6 +1,8 @@
 "use client";
 
-import { ShimmerButton } from "@/components/magicui/shimmer-button";
+import { ArrowDown } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 export default function StartReadingButton() {
     const scrollToLatest = () => {
@@ -10,8 +12,8 @@ export default function StartReadingButton() {
     };
 
     return (
-        <ShimmerButton shimmerDuration={2.5} onClick={scrollToLatest}>
-            <span className="text-sm font-semibold">Start reading</span>
-        </ShimmerButton>
+        <Button size="lg" onClick={scrollToLatest}>
+            Start reading <ArrowDown className="h-4 w-4" />
+        </Button>
     );
 }
