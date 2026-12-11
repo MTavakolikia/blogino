@@ -1,7 +1,14 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
 import { auditPost, optimizePostFields } from "@/lib/seo";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseJsonBody, routeIdSchema } from "@/lib/security/validation";
+
+const bodySchema = z.object({
+    postId: routeIdSchema.optional(),
+});
 
 /**
  * The automated SEO fixer.
@@ -15,7 +22,18 @@ export async function POST(request: AuthenticatedRequest) {
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
 
-        const body = await request.json().catch(() => ({}));
+        const limit = await rateLimitGuard(request, "seo.optimize", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
+
+        const parsed = await parseJsonBody(request, bodySchema, {
+            maxBytes: 8 * 1024,
+            requestId: limit.context.requestId,
+        });
+        if (!parsed.ok) return parsed.response;
+
+        const body = parsed.data;
         const isAdmin = request.user!.role === "ADMIN";
 
         const target = body.postId
@@ -105,10 +123,7 @@ export async function POST(request: AuthenticatedRequest) {
     } catch (error) {
         console.error("Error optimizing SEO fields:", error);
         return NextResponse.json(
-            {
-                error: "Failed to optimize SEO fields",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
+            { error: "Failed to optimize SEO fields", code: "SERVER_ERROR" },
             { status: 500 },
         );
     }

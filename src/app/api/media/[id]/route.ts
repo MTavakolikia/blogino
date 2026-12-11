@@ -4,6 +4,8 @@ import { prisma } from "@/utils/prisma";
 import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
 import { apiError, handleApiError } from "@/utils/api-helpers";
 import { countAssetUsage, getStorage } from "@/lib/media";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseRouteId } from "@/lib/security/validation";
 
 export async function DELETE(
     request: AuthenticatedRequest,
@@ -13,7 +15,15 @@ export async function DELETE(
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
 
-        const { id } = await params;
+        const limit = await rateLimitGuard(request, "write", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
+
+        const { id: rawId } = await params;
+        const id = parseRouteId(rawId);
+        if (!id) return apiError("That image doesn't exist.", 404, "NOT_FOUND");
+
         const asset = await prisma.mediaAsset.findUnique({ where: { id } });
 
         if (!asset) return apiError("That image doesn't exist.", 404, "NOT_FOUND");

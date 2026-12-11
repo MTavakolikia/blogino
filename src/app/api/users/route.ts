@@ -6,6 +6,8 @@ import { apiError, getPagination, handleApiError, paginationMeta } from "@/utils
 import { hashPassword } from "@/utils/auth";
 import { logAudit } from "@/lib/audit";
 import { PASSWORD_MIN_LENGTH } from "@/lib/validators/auth";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { readJsonValue } from "@/lib/security/validation";
 
 const ROLES = ["ADMIN", "AUTHOR", "USER"] as const;
 type RoleValue = (typeof ROLES)[number];
@@ -98,8 +100,21 @@ export async function POST(request: AuthenticatedRequest) {
         const authError = await authenticateAPI(request, ["ADMIN"]);
         if (authError) return authError;
 
-        const body = await request.json().catch(() => null);
-        if (!body) return apiError("We couldn't read that request.", 400, "VALIDATION");
+        const limit = await rateLimitGuard(request, "sensitive", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
+
+        const parsedBody = await readJsonValue(request, {
+            maxBytes: 32 * 1024,
+            requestId: limit.context.requestId,
+        });
+        if (!parsedBody.ok) return parsedBody.response;
+
+        const body = parsedBody.value;
+        if (!body || typeof body !== "object") {
+            return apiError("We couldn't read that request.", 400, "VALIDATION");
+        }
 
         const { firstName, lastName, email, password, role, bio, profilePic } = body as Record<
             string,

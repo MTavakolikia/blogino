@@ -5,6 +5,8 @@ import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
 import { handleApiError } from "@/utils/api-helpers";
 import { getSettings, updateSettings } from "@/lib/settings";
 import { logAudit } from "@/lib/audit";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseJsonBody } from "@/lib/security/validation";
 
 /** Only keys the application reads can be persisted. */
 const settingsSchema = z.object({
@@ -32,14 +34,16 @@ export async function PATCH(request: AuthenticatedRequest) {
         const authError = await authenticateAPI(request, ["ADMIN"]);
         if (authError) return authError;
 
-        const body = await request.json().catch(() => null);
-        const parsed = settingsSchema.safeParse(body);
-        if (!parsed.success) {
-            return NextResponse.json(
-                { error: parsed.error.issues[0]?.message ?? "Invalid settings." },
-                { status: 400 },
-            );
-        }
+        const limit = await rateLimitGuard(request, "sensitive", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
+
+        const parsed = await parseJsonBody(request, settingsSchema, {
+            maxBytes: 16 * 1024,
+            requestId: limit.context.requestId,
+        });
+        if (!parsed.ok) return parsed.response;
 
         if (Object.keys(parsed.data).length === 0) {
             return NextResponse.json(

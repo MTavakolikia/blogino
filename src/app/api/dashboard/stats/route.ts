@@ -26,7 +26,7 @@ export async function GET(request: AuthenticatedRequest) {
     } catch (error) {
         console.error("Error fetching dashboard stats:", error);
         return NextResponse.json(
-            { error: "Failed to fetch stats", details: error instanceof Error ? error.message : "Unknown error" },
+            { error: "Failed to fetch stats", code: "SERVER_ERROR" },
             { status: 500 },
         );
     }

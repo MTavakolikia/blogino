@@ -3,11 +3,17 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
 import { handleApiError } from "@/utils/api-helpers";
+import { rateLimitGuard } from "@/lib/security/guard";
 
 export async function GET(request: AuthenticatedRequest) {
     try {
         const authError = await authenticateAPI(request);
         if (authError) return authError;
+
+        const limit = await rateLimitGuard(request, "read.auth", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
 
         const views = await prisma.postView.findMany({
             where: { userId: request.user!.id },
@@ -36,6 +42,11 @@ export async function DELETE(request: AuthenticatedRequest) {
     try {
         const authError = await authenticateAPI(request);
         if (authError) return authError;
+
+        const limit = await rateLimitGuard(request, "sensitive", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
 
         const result = await prisma.postView.deleteMany({
             where: { userId: request.user!.id },
