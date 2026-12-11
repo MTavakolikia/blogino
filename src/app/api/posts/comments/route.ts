@@ -1,27 +1,54 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
 import { notify, notifyAdmins } from "@/lib/notifications";
 import { getSettingsSafe } from "@/lib/settings";
 import { handleApiError } from "@/utils/api-helpers";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseJsonBody, parseSearchParams, routeIdSchema } from "@/lib/security/validation";
+import { withRateLimitHeaders } from "@/lib/security/errors";
+import { securityLog } from "@/lib/security/logger";
+
+const querySchema = z.object({
+    postId: routeIdSchema.optional(),
+    mine: z.enum(["0", "1"]).optional(),
+});
+
+const commentSchema = z.object({
+    content: z.string().trim().min(1, "Write a comment first").max(4_000),
+    postId: routeIdSchema,
+    parentId: routeIdSchema.nullish(),
+});
+
+const MAX_LISTED_COMMENTS = 200;
 
 export async function GET(req: AuthenticatedRequest) {
-    try {
-        const { searchParams } = new URL(req.url);
-        const postId = searchParams.get("postId");
-        const mine = searchParams.get("mine") === "1";
+    const limit = await rateLimitGuard(req, "read.public");
+    if (limit.response) return limit.response;
 
-        if (!postId && !mine) {
-            return NextResponse.json({ error: "Post ID is required." }, { status: 400 });
+    try {
+        const query = parseSearchParams(req, querySchema);
+        if (!query.ok) return query.response;
+
+        const { postId, mine } = query.data;
+        const wantsMine = mine === "1";
+
+        if (!postId && !wantsMine) {
+            return NextResponse.json(
+                { error: "Post ID is required.", code: "VALIDATION" },
+                { status: 400 },
+            );
         }
 
-        if (mine) {
+        if (wantsMine) {
             const authError = await authenticateAPI(req);
             if (authError) return authError;
 
             const comments = await prisma.comment.findMany({
                 where: { userId: req.user!.id },
                 orderBy: { createdAt: "desc" },
+                take: MAX_LISTED_COMMENTS,
                 include: {
                     post: { select: { id: true, title: true, slug: true } },
                 },
@@ -40,10 +67,12 @@ export async function GET(req: AuthenticatedRequest) {
         // the moderation queue until an editor decides.
         const comments = await prisma.comment.findMany({
             where: { postId: postId!, approved: true, parentId: null },
+            take: MAX_LISTED_COMMENTS,
             include: {
                 user: { select: { firstName: true, lastName: true, profilePic: true } },
                 replies: {
                     where: { approved: true },
+                    take: 50,
                     include: {
                         user: { select: { firstName: true, lastName: true, profilePic: true } },
                     },
@@ -60,22 +89,50 @@ export async function GET(req: AuthenticatedRequest) {
 }
 
 export async function POST(req: AuthenticatedRequest) {
+    const authError = await authenticateAPI(req);
+    if (authError) return authError;
+
+    const limit = await rateLimitGuard(req, "comment", {
+        userId: req.user!.id,
+    });
+    if (limit.response) return limit.response;
+
+    const parsed = await parseJsonBody(req, commentSchema, {
+        maxBytes: 16 * 1024,
+        requestId: limit.context.requestId,
+    });
+    if (!parsed.ok) return parsed.response;
+
+    const { content, postId, parentId } = parsed.data;
+
     try {
-        const authError = await authenticateAPI(req);
-        if (authError) return authError;
-
-        const { content, postId, parentId } = await req.json();
-
-        if (typeof content !== "string" || !content.trim() || typeof postId !== "string") {
-            return NextResponse.json({ error: "Incomplete information." }, { status: 400 });
-        }
-
         const settings = await getSettingsSafe();
         const approved = !settings.commentsRequireApproval;
 
-        const post = await prisma.post.findUnique({ where: { id: postId } });
-        if (!post) {
-            return NextResponse.json({ error: "Post not found." }, { status: 404 });
+        const post = await prisma.post.findUnique({
+            where: { id: postId },
+            select: { id: true, slug: true, published: true },
+        });
+        if (!post || !post.published) {
+            return NextResponse.json(
+                { error: "Post not found.", code: "NOT_FOUND" },
+                { status: 404 },
+            );
+        }
+
+        // A reply must target a comment on the same article.
+        const parent = parentId
+            ? await prisma.comment.findUnique({
+                  where: { id: parentId },
+                  select: { id: true, postId: true, userId: true },
+              })
+            : null;
+
+        if (parentId && (!parent || parent.postId !== postId)) {
+            return NextResponse.json(
+                { error: "That comment no longer exists.", code: "NOT_FOUND" },
+                { status: 404 },
+            );
         }
 
         // The commenter is always the authenticated user — never from the client.
@@ -84,7 +141,7 @@ export async function POST(req: AuthenticatedRequest) {
                 content,
                 postId,
                 userId: req.user!.id,
-                parentId: parentId || null,
+                parentId: parent?.id ?? null,
                 approved,
             },
         });
@@ -93,32 +150,37 @@ export async function POST(req: AuthenticatedRequest) {
             await notifyAdmins({
                 type: "SYSTEM",
                 title: "A comment is waiting for moderation",
-                body: content.trim().slice(0, 160),
+                body: content.slice(0, 160),
                 href: "/dashboard/comments",
             });
         }
 
         // Replies notify the person being answered — a real event, never a
         // fabricated inbox entry.
-        if (typeof parentId === "string" && parentId) {
-            const parent = await prisma.comment.findUnique({
-                where: { id: parentId },
-                select: { userId: true },
+        if (parent?.userId && parent.userId !== req.user!.id) {
+            await notify({
+                userId: parent.userId,
+                type: "COMMENT_REPLY",
+                title: "Someone replied to your comment",
+                body: content.slice(0, 160),
+                href: post.slug ? `/post/${post.slug}` : undefined,
             });
-            if (parent?.userId && parent.userId !== req.user!.id) {
-                await notify({
-                    userId: parent.userId,
-                    type: "COMMENT_REPLY",
-                    title: "Someone replied to your comment",
-                    body: typeof content === "string" ? content.slice(0, 160) : null,
-                    href: post.slug ? `/post/${post.slug}` : undefined,
-                });
-            }
         }
 
-        return NextResponse.json(newComment, { status: 201 });
+        securityLog.info("comments.create", {
+            ...limit.context,
+            userId: req.user!.id,
+            postId,
+        });
+
+        const response = NextResponse.json(newComment, { status: 201 });
+        return withRateLimitHeaders(response, limit.snapshot);
     } catch (error) {
-        console.error("Error creating comment:", error);
-        return NextResponse.json({ error: "An error occurred." }, { status: 500 });
+        securityLog.failure("comments.create", {
+            ...limit.context,
+            userId: req.user!.id,
+            message: error instanceof Error ? error.message : String(error),
+        });
+        return handleApiError(error, "comments.create");
     }
 }

@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/utils/prisma";
 import { getOptionalUser } from "@/utils/dashboardAuth";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { securityConfig } from "@/lib/security/config";
 
 const COOKIE_NAME = "blogino_viewed";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -15,6 +17,9 @@ export async function POST(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> },
 ) {
+    const limit = await rateLimitGuard(request, "view");
+    if (limit.response) return limit.response;
+
     try {
         const { id } = await params;
 
@@ -52,6 +57,7 @@ export async function POST(
         });
         response.cookies.set(COOKIE_NAME, next, {
             httpOnly: true,
+            secure: securityConfig.isProduction,
             sameSite: "lax",
             path: "/",
             maxAge: COOKIE_MAX_AGE,
@@ -60,10 +66,7 @@ export async function POST(
     } catch (error) {
         console.error("Error recording post view:", error);
         return NextResponse.json(
-            {
-                error: "Failed to record view",
-                details: error instanceof Error ? error.message : "Unknown error",
-            },
+            { error: "Failed to record view", code: "SERVER_ERROR" },
             { status: 500 },
         );
     }

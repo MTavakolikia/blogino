@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseJsonBody, routeIdSchema } from "@/lib/security/validation";
+
+const bodySchema = z.object({ postId: routeIdSchema });
 
 function requireUser(request: AuthenticatedRequest) {
     return request.user ?? null;
@@ -15,6 +20,7 @@ export async function GET(request: AuthenticatedRequest) {
 
         const savedPosts = await prisma.savedPost.findMany({
             where: { userId: user.id },
+            take: 500,
             include: {
                 post: {
                     include: {
@@ -47,13 +53,22 @@ export async function POST(request: AuthenticatedRequest) {
         if (authError) return authError;
 
         const user = requireUser(request)!;
-        const { postId } = await request.json();
+        const limit = await rateLimitGuard(request, "reaction", {
+            userId: user.id,
+        });
+        if (limit.response) return limit.response;
 
-        if (!postId) {
-            return NextResponse.json({ error: "Post ID is required" }, { status: 400 });
-        }
+        const parsed = await parseJsonBody(request, bodySchema, {
+            maxBytes: 4 * 1024,
+            requestId: limit.context.requestId,
+        });
+        if (!parsed.ok) return parsed.response;
 
-        const post = await prisma.post.findUnique({ where: { id: postId } });
+        const { postId } = parsed.data;
+
+        const post = await prisma.post.findUnique({
+            where: { id: postId, published: true },
+        });
 
         if (!post) {
             return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -84,11 +99,18 @@ export async function DELETE(request: AuthenticatedRequest) {
         if (authError) return authError;
 
         const user = requireUser(request)!;
-        const { postId } = await request.json();
+        const limit = await rateLimitGuard(request, "reaction", {
+            userId: user.id,
+        });
+        if (limit.response) return limit.response;
 
-        if (!postId) {
-            return NextResponse.json({ error: "Post ID is required" }, { status: 400 });
-        }
+        const parsed = await parseJsonBody(request, bodySchema, {
+            maxBytes: 4 * 1024,
+            requestId: limit.context.requestId,
+        });
+        if (!parsed.ok) return parsed.response;
+
+        const { postId } = parsed.data;
 
         const savedPost = await prisma.savedPost.findFirst({
             where: { userId: user.id, postId },

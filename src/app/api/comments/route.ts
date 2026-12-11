@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, type AuthenticatedRequest } from "@/utils/apiAuth";
 import { handleApiError } from "@/utils/api-helpers";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseRouteId } from "@/lib/security/validation";
 
 /** Editor-facing comment moderation list. */
 export async function GET(request: AuthenticatedRequest) {
@@ -10,10 +12,23 @@ export async function GET(request: AuthenticatedRequest) {
         const authError = await authenticateAPI(request, ["ADMIN"]);
         if (authError) return authError;
 
+        const limit = await rateLimitGuard(request, "read.auth", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
+
         const { searchParams } = new URL(request.url);
         const status = searchParams.get("status");
-        const q = searchParams.get("q")?.trim();
-        const postId = searchParams.get("postId");
+        const q = searchParams.get("q")?.trim().slice(0, 100);
+        const rawPostId = searchParams.get("postId");
+        const postId = rawPostId ? parseRouteId(rawPostId) : null;
+
+        if (rawPostId && !postId) {
+            return NextResponse.json(
+                { error: "That post doesn't exist.", code: "NOT_FOUND" },
+                { status: 404 },
+            );
+        }
 
         const where: Record<string, unknown> = {};
         if (status === "pending") where.approved = false;

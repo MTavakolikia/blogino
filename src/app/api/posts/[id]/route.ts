@@ -6,6 +6,8 @@ import { apiError, handleApiError, optionalString } from "@/utils/api-helpers";
 import { slugify } from "@/lib/seo";
 import { notify } from "@/lib/notifications";
 import { logAudit } from "@/lib/audit";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { parseRouteId, readJsonValue } from "@/lib/security/validation";
 
 const POST_INCLUDE = {
     author: { select: { id: true, firstName: true, lastName: true, profilePic: true } },
@@ -17,8 +19,13 @@ type Params = { params: Promise<{ id: string }> };
 
 /** Public can read published articles; owners and admins can read drafts. */
 export async function GET(request: AuthenticatedRequest, { params }: Params) {
+    const limit = await rateLimitGuard(request, "read.public");
+    if (limit.response) return limit.response;
+
     try {
-        const { id } = await params;
+        const { id: rawId } = await params;
+        const id = parseRouteId(rawId);
+        if (!id) return apiError("That article doesn't exist.", 404, "NOT_FOUND");
 
         const post = await prisma.post.findUnique({
             where: { id },
@@ -67,6 +74,11 @@ export async function PUT(request: AuthenticatedRequest, { params }: Params) {
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
 
+        const guard = await rateLimitGuard(request, "write", {
+            userId: request.user!.id,
+        });
+        if (guard.response) return guard.response;
+
         const { id } = await params;
         const existing = await prisma.post.findUnique({
             where: { id },
@@ -80,7 +92,13 @@ export async function PUT(request: AuthenticatedRequest, { params }: Params) {
             return apiError("You can only edit your own articles.", 403, "FORBIDDEN");
         }
 
-        const body = await request.json().catch(() => null);
+        const parsedBody = await readJsonValue(request, {
+            maxBytes: 1024 * 1024,
+            requestId: guard.context.requestId,
+        });
+        if (!parsedBody.ok) return parsedBody.response;
+
+        const body = parsedBody.value;
         if (!body || typeof body !== "object") {
             return apiError("We couldn't read that request.", 400, "VALIDATION");
         }
@@ -187,6 +205,11 @@ export async function PATCH(request: AuthenticatedRequest, { params }: Params) {
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
 
+        const guard = await rateLimitGuard(request, "write", {
+            userId: request.user!.id,
+        });
+        if (guard.response) return guard.response;
+
         const { id } = await params;
         const post = await prisma.post.findUnique({
             where: { id },
@@ -208,7 +231,13 @@ export async function PATCH(request: AuthenticatedRequest, { params }: Params) {
             return apiError("You can only manage your own articles.", 403, "FORBIDDEN");
         }
 
-        const body = await request.json().catch(() => null);
+        const parsedBody = await readJsonValue(request, {
+            maxBytes: 8 * 1024,
+            requestId: guard.context.requestId,
+        });
+        if (!parsedBody.ok) return parsedBody.response;
+
+        const body = parsedBody.value;
         const action = (body as { action?: unknown } | null)?.action;
         const note = optionalString((body as { note?: unknown } | null)?.note, 500);
         const now = new Date();
@@ -335,6 +364,11 @@ export async function DELETE(request: AuthenticatedRequest, { params }: Params) 
     try {
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
+
+        const guard = await rateLimitGuard(request, "write", {
+            userId: request.user!.id,
+        });
+        if (guard.response) return guard.response;
 
         const { id } = await params;
         const post = await prisma.post.findUnique({

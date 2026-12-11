@@ -6,6 +6,8 @@ import { apiError, handleApiError } from "@/utils/api-helpers";
 import { SEO, describePost, slugify, truncateText } from "@/lib/seo";
 import { notifyAdmins } from "@/lib/notifications";
 import { isPostStatus, statusFilter, type PostStatus } from "@/lib/post-status";
+import { rateLimitGuard } from "@/lib/security/guard";
+import { readJsonValue } from "@/lib/security/validation";
 
 const POST_INCLUDE = {
     author: { select: { id: true, firstName: true, lastName: true, profilePic: true } },
@@ -22,6 +24,9 @@ const POST_INCLUDE = {
  * and `sort` and receive the same shape plus status metadata.
  */
 export async function GET(request: Request) {
+    const limit = await rateLimitGuard(request, "read.public");
+    if (limit.response) return limit.response;
+
     try {
         const { searchParams } = new URL(request.url);
         const page = Math.max(Number(searchParams.get("page")) || 1, 1);
@@ -121,7 +126,18 @@ export async function POST(request: AuthenticatedRequest) {
         const authError = await authenticateAPI(request, ["ADMIN", "AUTHOR"]);
         if (authError) return authError;
 
-        const body = await request.json().catch(() => null);
+        const guard = await rateLimitGuard(request, "write", {
+            userId: request.user!.id,
+        });
+        if (guard.response) return guard.response;
+
+        const parsedBody = await readJsonValue(request, {
+            maxBytes: 1024 * 1024,
+            requestId: guard.context.requestId,
+        });
+        if (!parsedBody.ok) return parsedBody.response;
+
+        const body = parsedBody.value;
         if (!body || typeof body !== "object") {
             return apiError("We couldn't read that request.", 400, "VALIDATION");
         }

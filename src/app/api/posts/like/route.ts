@@ -1,16 +1,23 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/utils/prisma";
 import { authenticateAPI, AuthenticatedRequest } from "@/utils/apiAuth";
+import { rateLimitGuard } from "@/lib/security/guard";
 
 export async function GET(request: AuthenticatedRequest) {
     try {
         const authError = await authenticateAPI(request);
         if (authError) return authError;
 
+        const limit = await rateLimitGuard(request, "read.auth", {
+            userId: request.user!.id,
+        });
+        if (limit.response) return limit.response;
+
         const user = request.user!;
 
         const likedPosts = await prisma.like.findMany({
             where: { userId: user.id },
+            take: 500,
             include: {
                 post: {
                     include: {
