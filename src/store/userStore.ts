@@ -10,15 +10,42 @@ interface UserStore {
     clearUser: () => void;
 }
 
+/**
+ * Reads the cached profile without trusting it: a malformed or tampered value
+ * must never crash the app at module load. The cookie is a display cache only —
+ * authorization is always enforced by the server from the HttpOnly session.
+ */
+function readStoredUser(): User | null {
+    if (typeof window === "undefined") return null;
+
+    for (const raw of [sessionStorage.getItem("user"), Cookies.get("user")]) {
+        if (!raw) continue;
+        try {
+            const parsed = JSON.parse(raw) as unknown;
+            if (parsed && typeof parsed === "object" && "id" in parsed) {
+                return parsed as User;
+            }
+        } catch {
+            // Ignore corrupt cache; the server remains the source of truth.
+        }
+    }
+
+    return null;
+}
+
 const useUserStore = create<UserStore>((set) => ({
-    user: typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem("user") || Cookies.get("user") || "null") : null,
+    user: readStoredUser(),
 
     setUser: (user) => {
         set({ user });
 
         if (typeof window !== "undefined") {
             sessionStorage.setItem("user", JSON.stringify(user));
-            Cookies.set("user", JSON.stringify(user), { expires: 7 }); // Store in cookies for 7 days
+            Cookies.set("user", JSON.stringify(user), {
+                expires: 7,
+                sameSite: "strict",
+                secure: window.location.protocol === "https:",
+            });
         }
     },
 

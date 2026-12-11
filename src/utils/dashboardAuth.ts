@@ -1,10 +1,13 @@
-import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/utils/prisma";
 import { isDatabaseUnavailableError } from "@/utils/db-errors";
 import { serviceUnavailable } from "@/utils/service-unavailable";
+import {
+    sessionMatchesPassword,
+    verifySessionToken,
+} from "@/lib/security/session";
 
 type Role = "ADMIN" | "AUTHOR" | "USER";
 
@@ -19,44 +22,62 @@ export interface DashboardUser {
     createdAt: Date;
 }
 
-function safeDecode(token: string) {
-    try {
-        return jwt.verify(token, process.env.JWT_SECRET!) as { id: string };
-    } catch {
-        return null;
-    }
+const USER_SELECT = {
+    id: true,
+    firstName: true,
+    lastName: true,
+    email: true,
+    role: true,
+    profilePic: true,
+    active: true,
+    createdAt: true,
+    password: true,
+} as const;
+
+type UserRow = {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    role: Role;
+    profilePic: string | null;
+    active: boolean;
+    createdAt: Date;
+    password: string;
+};
+
+function toDashboardUser(row: UserRow): DashboardUser {
+    const { password: _password, ...safe } = row;
+    return safe;
 }
 
-/**
- * Server-side optional user lookup for public layouts (navbar, mobile nav).
- * Same JWT verification as getDashboardUser, but returns null instead of
- * redirecting — callers decide what an anonymous visitor may see.
- */
-export async function getOptionalUser(): Promise<DashboardUser | null> {
+async function readSessionUser(): Promise<DashboardUser | null> {
     const cookieStore = await cookies();
     const token = cookieStore.get("auth_token")?.value;
     if (!token) return null;
 
-    const decoded = safeDecode(token);
-    if (!decoded) return null;
+    const claims = verifySessionToken(token);
+    if (!claims) return null;
 
+    const user = await prisma.user.findUnique({
+        where: { id: claims.id },
+        select: USER_SELECT,
+    });
+
+    if (!user || !user.active) return null;
+    if (!sessionMatchesPassword(claims, user.password)) return null;
+
+    return toDashboardUser(user);
+}
+
+/**
+ * Server-side optional user lookup for public layouts (navbar, mobile nav).
+ * Returns null instead of redirecting — callers decide what an anonymous
+ * visitor may see.
+ */
+export async function getOptionalUser(): Promise<DashboardUser | null> {
     try {
-        const user = await prisma.user.findUnique({
-            where: { id: decoded.id },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                role: true,
-                profilePic: true,
-                active: true,
-                createdAt: true,
-            },
-        });
-
-        if (!user || !user.active) return null;
-        return user;
+        return await readSessionUser();
     } catch (error) {
         // A public page must still render while the database is down.
         if (isDatabaseUnavailableError(error)) {
@@ -69,34 +90,15 @@ export async function getOptionalUser(): Promise<DashboardUser | null> {
 
 /**
  * Server-side auth guard for dashboard pages.
- * Verifies the httpOnly `auth_token` JWT, redirects to /login (preserving the
- * destination) when missing/invalid, and to /forbidden when the role doesn't
- * match.
+ * Verifies the httpOnly `auth_token` JWT and password fingerprint, redirects
+ * to /login (preserving the destination) when missing/invalid, and to
+ * /forbidden when the role doesn't match.
  */
 export async function getDashboardUser(requiredRoles?: Role[]): Promise<DashboardUser> {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("auth_token")?.value;
+    let user: DashboardUser | null;
 
-    if (!token) redirect("/login?next=%2Fdashboard&reason=session");
-
-    const decoded = safeDecode(token);
-    if (!decoded) redirect("/login?next=%2Fdashboard&reason=session");
-
-    let user;
     try {
-        user = await prisma.user.findUnique({
-            where: { id: decoded.id },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                role: true,
-                profilePic: true,
-                active: true,
-                createdAt: true,
-            },
-        });
+        user = await readSessionUser();
     } catch (error) {
         if (isDatabaseUnavailableError(error)) {
             console.error("[auth] getDashboardUser: database unavailable", error);
@@ -106,7 +108,7 @@ export async function getDashboardUser(requiredRoles?: Role[]): Promise<Dashboar
         throw error;
     }
 
-    if (!user || !user.active) redirect("/login?next=%2Fdashboard&reason=session");
+    if (!user) redirect("/login?next=%2Fdashboard&reason=session");
 
     if (requiredRoles && !requiredRoles.includes(user.role)) {
         redirect("/forbidden");
