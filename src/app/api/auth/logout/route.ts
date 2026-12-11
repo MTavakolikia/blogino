@@ -1,11 +1,20 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { cookies } from "next/headers";
 
-export async function POST() {
-    const response = NextResponse.json({ message: "Logout Successfully!" });
-    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-    response.headers.set(
-        "Set-Cookie",
-        `auth_token=; HttpOnly; SameSite=Strict; Path=/${secure}; Max-Age=0`,
-    );
-    return response;
+import { rateLimitGuard } from "@/lib/security/guard";
+import { clearSessionCookieOptions } from "@/lib/security/session";
+import { securityLog } from "@/lib/security/logger";
+
+export async function POST(request: NextRequest) {
+    const limit = await rateLimitGuard(request, "auth.logout");
+    if (limit.response) return limit.response;
+
+    (await cookies()).set("auth_token", "", {
+        ...clearSessionCookieOptions(),
+        maxAge: 0,
+    });
+
+    securityLog.info("auth.logout", limit.context);
+
+    return NextResponse.json({ message: "Logout Successfully!" });
 }
