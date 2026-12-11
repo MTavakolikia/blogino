@@ -3,6 +3,13 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { prisma } from "@/utils/prisma";
+import {
+    SUPPORTED_IMAGE_MIME_TYPES,
+    extensionForImageMime,
+    validateImageBuffer,
+    ImageValidationError,
+    type SupportedImageMime,
+} from "@/lib/security/image";
 
 /**
  * Media storage abstraction.
@@ -20,15 +27,9 @@ import { prisma } from "@/utils/prisma";
 
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
 
-export const ALLOWED_IMAGE_TYPES = [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "image/avif",
-] as const;
+export const ALLOWED_IMAGE_TYPES = SUPPORTED_IMAGE_MIME_TYPES;
 
-export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
+export type AllowedImageType = SupportedImageMime;
 
 export interface StoredFile {
     url: string;
@@ -39,9 +40,15 @@ export interface StoredFile {
     size: number;
 }
 
+export interface UploadInput {
+    buffer: Buffer;
+    mimeType: SupportedImageMime;
+    originalName: string;
+}
+
 export interface StorageDriver {
     readonly name: "local" | "blob";
-    put(file: File, options: { folder: string }): Promise<StoredFile>;
+    put(input: UploadInput, options: { folder: string }): Promise<StoredFile>;
     remove(pathname: string | null): Promise<void>;
 }
 
@@ -56,36 +63,42 @@ function safeBaseName(name: string): string {
     return cleaned || "image";
 }
 
-function extensionFor(type: string, fallback: string): string {
-    const fromType = type.split("/")[1]?.replace("jpeg", "jpg");
-    if (fromType) return fromType;
-    return path.extname(fallback).replace(".", "") || "bin";
+function safeFolder(folder: string): string {
+    const cleaned = folder.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
+    return cleaned || "misc";
 }
 
 const localDriver: StorageDriver = {
     name: "local",
 
-    async put(file, { folder }) {
-        const dir = path.join(process.cwd(), "public", "uploads", folder);
+    async put(input, { folder }) {
+        const uploadsRoot = path.join(process.cwd(), "public", "uploads");
+        const dir = path.join(uploadsRoot, safeFolder(folder));
         await mkdir(dir, { recursive: true });
 
-        const ext = extensionFor(file.type, file.name);
+        // The extension comes from the *detected* signature, never the
+        // client-supplied filename or MIME.
+        const ext = extensionForImageMime(input.mimeType);
         const fileName = `${Date.now()}-${randomBytes(4).toString("hex")}-${safeBaseName(
-            file.name,
+            input.originalName,
         )}.${ext}`;
         const absolute = path.join(dir, fileName);
 
-        const buffer = Buffer.from(await file.arrayBuffer());
-        await writeFile(absolute, buffer);
+        // Defensive: the generated name cannot escape, but assert it anyway.
+        if (!path.resolve(absolute).startsWith(path.resolve(uploadsRoot) + path.sep)) {
+            throw new MediaError("Invalid upload path", "FORBIDDEN");
+        }
 
-        const pathname = `uploads/${folder}/${fileName}`;
+        await writeFile(absolute, input.buffer);
+
+        const pathname = `uploads/${safeFolder(folder)}/${fileName}`;
         return {
             url: `/${pathname}`,
             pathname,
             provider: "local",
             name: fileName,
-            mimeType: file.type,
-            size: buffer.byteLength,
+            mimeType: input.mimeType,
+            size: input.buffer.byteLength,
         };
     },
 
@@ -112,26 +125,26 @@ function blobAvailable(): boolean {
 const blobDriver: StorageDriver = {
     name: "blob",
 
-    async put(file, { folder }) {
+    async put(input, { folder }) {
         // Imported lazily so the SDK never enters a bundle that doesn't use it.
         const { put } = await import("@vercel/blob");
-        const ext = extensionFor(file.type, file.name);
+        const ext = extensionForImageMime(input.mimeType);
 
         const blob = await put(
-            `${folder}/${Date.now()}-${randomBytes(4).toString("hex")}-${safeBaseName(
-                file.name,
+            `${safeFolder(folder)}/${Date.now()}-${randomBytes(4).toString("hex")}-${safeBaseName(
+                input.originalName,
             )}.${ext}`,
-            file,
-            { access: "public", addRandomSuffix: true, contentType: file.type },
+            input.buffer,
+            { access: "public", addRandomSuffix: true, contentType: input.mimeType },
         );
 
         return {
             url: blob.url,
             pathname: blob.pathname ?? null,
             provider: "blob",
-            name: file.name,
-            mimeType: file.type,
-            size: file.size,
+            name: input.originalName,
+            mimeType: input.mimeType,
+            size: input.buffer.byteLength,
         };
     },
 
@@ -167,19 +180,28 @@ export async function storeImage(
     file: File,
     options: { folder: string; uploadedById?: string },
 ): Promise<UploadResult> {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type as AllowedImageType)) {
-        throw new MediaError(
-            "Only JPEG, PNG, WebP, GIF or AVIF images can be uploaded.",
-            "UNSUPPORTED_TYPE",
-        );
-    }
-
+    // Fast rejection before buffering; the real check below uses the bytes.
     if (file.size > MAX_IMAGE_BYTES) {
         throw new MediaError("Images must be 4 MB or smaller.", "TOO_LARGE");
     }
 
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    let mimeType: SupportedImageMime;
+    try {
+        mimeType = validateImageBuffer(buffer, file.type, MAX_IMAGE_BYTES);
+    } catch (error) {
+        if (error instanceof ImageValidationError) {
+            throw new MediaError(error.message, error.code);
+        }
+        throw error;
+    }
+
     const storage = getStorage();
-    const stored = await storage.put(file, { folder: options.folder });
+    const stored = await storage.put(
+        { buffer, mimeType, originalName: file.name },
+        { folder: options.folder },
+    );
 
     const asset = await prisma.mediaAsset.create({
         data: {
@@ -199,7 +221,11 @@ export async function storeImage(
 export class MediaError extends Error {
     constructor(
         message: string,
-        readonly code: "UNSUPPORTED_TYPE" | "TOO_LARGE" | "FORBIDDEN",
+        readonly code:
+            | "UNSUPPORTED_TYPE"
+            | "TYPE_MISMATCH"
+            | "TOO_LARGE"
+            | "FORBIDDEN",
     ) {
         super(message);
         this.name = "MediaError";
