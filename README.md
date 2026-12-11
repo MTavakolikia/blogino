@@ -73,3 +73,11 @@ All other seeded accounts keep the shared fallback password `Password123!`.
 
 Playwright uses the locally installed Google Chrome. `npm run test:e2e` builds
 the app first, then starts `npm run start` on port 3100 automatically.
+
+## Security
+
+See [SECURITY.md](./SECURITY.md) for the controls, [SECURITY_AUDIT.md](./SECURITY_AUDIT.md)
+for the audit and residual risks, [SECURITY_DEPLOYMENT.md](./SECURITY_DEPLOYMENT.md)
+for Nginx/Redis/CDN hardening, and [docs/RATE_LIMITING.md](./docs/RATE_LIMITING.md)
+for rate-limit policies. The health probe is GET /api/health (200 ok, 503
+when the database is unreachable).
