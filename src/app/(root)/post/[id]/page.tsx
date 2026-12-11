@@ -36,6 +36,14 @@ function authorName(post: { author: { firstName: string; lastName: string } }) {
     return `${post.author.firstName} ${post.author.lastName}`;
 }
 
+/**
+ * Serialises JSON-LD for an inline script. Escaping `<` prevents a title or
+ * excerpt containing `</script>` from terminating the element early (XSS).
+ */
+function safeJsonLd(value: unknown): string {
+    return JSON.stringify(value).replace(/</g, "\\u003c");
+}
+
 export async function generateMetadata({ params }: PostPageProps) {
     const { id } = await params;
 
@@ -125,11 +133,11 @@ export default async function SinglePostPage({ params }: PostPageProps) {
         <article>
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd[0]) }}
+                dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd[0]) }}
             />
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd[1]) }}
+                dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd[1]) }}
             />
 
             <ViewTracker postId={post.id} />
